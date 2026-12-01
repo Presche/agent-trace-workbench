@@ -140,6 +140,12 @@ function encodeOverlay(width, height, rgb) {
   return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+export function inspectScreenshot(bytes) {
+  const image = readChunks(bytes);
+  if (!image || !decodePixels(image)) return null;
+  return { width: image.width, height: image.height };
+}
+
 export function compareScreenshots(baselinePng, candidatePng) {
   const baseline = readChunks(baselinePng);
   const candidate = readChunks(candidatePng);
