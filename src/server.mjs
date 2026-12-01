@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 const assets = new Map([
   ['/', ['public/index.html', 'text/html']],
   ['/app.mjs', ['public/app.mjs', 'text/javascript']],
+  ['/collection.html', ['public/collection.html', 'text/html']],
+  ['/collection.mjs', ['public/collection.mjs', 'text/javascript']],
+  ['/collection-worker.mjs', ['public/collection-worker.mjs', 'text/javascript']],
+  ['/collection.css', ['public/collection.css', 'text/css']],
   ['/capture-worker.mjs', ['public/capture-worker.mjs', 'text/javascript']],
   ['/styles.css', ['public/styles.css', 'text/css']],
   ['/src/workbench.mjs', ['src/workbench.mjs', 'text/javascript']],
@@ -13,6 +17,7 @@ const assets = new Map([
   ['/src/capture-reader.mjs', ['src/capture-reader.mjs', 'text/javascript']],
   ['/src/otlp.mjs', ['src/otlp.mjs', 'text/javascript']],
   ['/src/review.mjs', ['src/review.mjs', 'text/javascript']],
+  ['/src/collection.mjs', ['src/collection.mjs', 'text/javascript']],
   ['/fixtures/codex-baseline.jsonl', ['fixtures/codex-baseline.jsonl', 'application/x-ndjson']],
   ['/fixtures/codex-candidate.jsonl', ['fixtures/codex-candidate.jsonl', 'application/x-ndjson']],
   ['/fixtures/codex-history-candidate.jsonl', ['fixtures/history-candidate.jsonl', 'application/x-ndjson']],

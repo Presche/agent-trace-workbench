@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { startServer } from '../src/server.mjs';
+
+async function until(read, description) {
+  const end = Date.now() + 15_000;
+  do {
+    const result = await read();
+    if (result) return result;
+    await delay(50);
+  } while (Date.now() < end);
+  throw new Error('Timed out waiting for ' + description);
+}
+
+// Capture network events in both the page and its dedicated import workers.
+function openBrowser(profile, onEvent) {
+  const child = spawn(process.env.PREVIEW_BROWSER, ['--headless=new', '--disable-background-networking',
+    '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check',
+    '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+    { stdio: 'ignore', windowsHide: true });
+  const pending = new Map();
+  let sequence = 0, socket, closed;
+  const exited = new Promise(resolve => child.once('close', resolve));
+  function disconnect(error) {
+    closed = error;
+    for (const response of pending.values()) response.reject(error);
+    pending.clear();
+  }
+  child.once('error', disconnect);
+  child.once('close', () => disconnect(new Error('Browser closed.')));
+  const ready = (async () => {
+    const endpoint = await until(async () => {
+      if (closed) throw closed;
+      const file = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '');
+      const [port, path] = file.trim().split(/\r?\n/);
+      if (/^\d{1,5}$/.test(port) && /^\/devtools\/browser\/[\w-]+$/.test(path)) return 'ws://127.0.0.1:' + port + path;
+    }, 'private browser endpoint');
+    socket = new WebSocket(endpoint);
+    await once(socket, 'open', { signal: AbortSignal.timeout(5000) });
+    socket.addEventListener('close', () => disconnect(new Error('Browser disconnected.')));
+    socket.addEventListener('message', ({ data }) => {
+      const message = JSON.parse(data);
+      const response = pending.get(message.id);
+      if (response) {
+        pending.delete(message.id);
+        if (message.error) response.reject(new Error(message.error.message));
+        else response.resolve(message.result);
+      } else if (message.method) onEvent(message);
+    });
+  })();
+  async function call(method, params = {}, sessionId) {
+    await ready;
+    if (closed) throw closed;
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('Timed out: ' + method)); }, 15_000);
+      pending.set(id, {
+        resolve(value) { clearTimeout(timer); resolve(value); },
+        reject(error) { clearTimeout(timer); reject(error); },
+      });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  }
+  async function close() {
+    if (socket?.readyState === WebSocket.OPEN) {
+      await Promise.race([call('Browser.close').catch(() => {}), delay(500)]);
+      socket.close();
+    }
+    if (child.exitCode === null) await Promise.race([exited, delay(1500)]);
+    if (child.exitCode === null) { child.kill(); await Promise.race([exited, delay(1500)]); }
+  }
+  return { call, close };
+}
+
+test('multi-file review filters local captures and downloads only a selected valid handoff', {
+  skip: !process.env.PREVIEW_BROWSER, timeout: 90_000,
+}, async t => {
+  const temp = resolve(tmpdir());
+  const scratch = await mkdtemp(join(temp, 'collection-browser-'));
+  const profile = join(scratch, 'profile'), downloads = join(scratch, 'downloads');
+  let browser, server;
+  t.after(async () => {
+    try { await browser?.close(); } finally {
+      if (server) await new Promise(resolve => server.close(resolve));
+      assert.equal(dirname(resolve(scratch)), temp);
+      await rm(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  });
+  const healthy = join(scratch, 'normal.jsonl'), failed = join(scratch, 'failed.jsonl'), invalid = join(scratch, 'invalid.jsonl');
+  const fixture = name => readFile(new URL('../fixtures/codex-' + name + '.jsonl', import.meta.url), 'utf8');
+  const canary = 'private-browser-fixture-text';
+  await Promise.all([mkdir(profile), mkdir(downloads), writeFile(healthy, await fixture('baseline')),
+    writeFile(failed, (await fixture('candidate')).replace('One example check failed.', canary)),
+    writeFile(invalid, '{malformed ' + canary)]);
+
+  server = await startServer();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const requests = [], errors = [], serverRequests = [];
+  server.on('request', request => serverRequests.push({
+    method: request.method, path: request.url,
+    hasBody: !!request.headers['transfer-encoding'] || Number(request.headers['content-length']) > 0,
+  }));
+  browser = openBrowser(profile, ({ method, params }) => {
+    if (method === 'Network.requestWillBeSent') requests.push([params.request.method, params.request.url]);
+    if (method === 'Network.webSocketCreated') requests.push(['WS', params.url]);
+    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.text);
+    if (method === 'Target.attachedToTarget' && params.waitingForDebugger) {
+      (async () => {
+        await browser.call('Network.enable', {}, params.sessionId);
+        await browser.call('Runtime.enable', {}, params.sessionId);
+        await browser.call('Runtime.runIfWaitingForDebugger', {}, params.sessionId);
+      })().catch(error => errors.push(error.message));
+    }
+  });
+
+  const { targetId } = await browser.call('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await browser.call('Target.attachToTarget', { targetId, flatten: true });
+  const call = (method, params) => browser.call(method, params, sessionId);
+  await Promise.all(['Page.enable', 'Runtime.enable', 'Network.enable', 'DOM.enable'].map(method => call(method)));
+  await call('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+  await browser.call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  async function evaluate(expression) {
+    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Evaluation failed');
+    return result.result.value;
+  }
+  const waitForPage = (expression, label) => until(() => evaluate(expression), label);
+  await call('Page.navigate', { url: origin + '/collection.html' });
+  await waitForPage('document.readyState === "complete" && !!document.querySelector("#sample")', 'collection page');
+  await evaluate('document.querySelector("#sample").click()');
+  await waitForPage('Number(document.querySelector("#count-files").textContent) === 3 && document.querySelectorAll("#rows details").length >= 3', 'three demo captures');
+  const samplePaths = new Set(serverRequests.map(request => request.path));
+
+  const { root } = await call('DOM.getDocument');
+  const { nodeId } = await call('DOM.querySelector', { nodeId: root.nodeId, selector: '#files' });
+  const selectFiles = files => call('DOM.setFileInputFiles', { nodeId, files });
+  await selectFiles([healthy, failed]);
+  const rows = '[...document.querySelectorAll("#rows details")].filter(x => x.getClientRects().length)';
+  await waitForPage(rows + '.length === 2 && document.querySelector("#rows").innerText.includes("failed.jsonl")', 'two selected files');
+  assert.equal(await evaluate('document.querySelector("#count-attention").textContent.trim()'), '1');
+  assert.equal(await evaluate('document.querySelector("#count-other").textContent.trim()'), '1');
+  await evaluate('const search=document.querySelector("#search"); search.value="fAiLeD"; search.dispatchEvent(new Event("input", {bubbles:true}))');
+  await waitForPage(rows + '.length === 1 && ' + rows + '[0].innerText.includes("failed.jsonl")', 'filename filter');
+  await evaluate('const filter=document.querySelector("#filter"); filter.value="other"; filter.dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate(rows + '.length'), 0);
+  await evaluate('filter.value="attention"; filter.dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate(rows + '.length'), 1);
+  await evaluate(rows + '[0].querySelector("summary").click()');
+  await waitForPage('!!document.querySelector("#rows details[open] .handoff")', 'selected handoff');
+  const handoff = await evaluate(rows + '[0].querySelector(".handoff").textContent');
+  assert.match(handoff, /First observed failure/);
+  assert.match(handoff, /exit code 1/);
+  assert.ok(!handoff.includes(canary));
+  assert.ok(!handoff.includes(scratch));
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth && innerWidth === 390'), true);
+  await evaluate(rows + '[0].querySelector(".download-handoff").click()');
+  const markdown = () => readdir(downloads).then(names => names.filter(name => name.endsWith('.md')));
+  const filename = await until(async () => (await markdown())[0], 'Markdown download');
+  assert.equal((await readFile(join(downloads, filename), 'utf8')).trim(), handoff.trim());
+  await evaluate('search.value=""; search.dispatchEvent(new Event("input", {bubbles:true}))');
+  await selectFiles([invalid]);
+  await waitForPage('Number(document.querySelector("#count-unreadable").textContent) === 1 && document.querySelector("#rows").innerText.includes("invalid.jsonl")', 'unreadable capture');
+  await evaluate(rows + '[0].querySelector("summary").click()');
+  await waitForPage('!!document.querySelector("#rows details[open] .unavailable")', 'unreadable file details');
+  assert.equal(await evaluate('document.querySelectorAll("#rows .download-handoff:not(:disabled)").length'), 0);
+  assert.deepEqual(await markdown(), [filename]);
+
+  assert.deepEqual(errors, []);
+  assert.ok(samplePaths.has('/collection-worker.mjs'));
+  assert.ok(requests.some(([, url]) => url === origin + '/collection.html'));
+  assert.ok(requests.some(([, url]) => url === origin + '/fixtures/codex-baseline.jsonl'));
+  for (const { method, path, hasBody } of serverRequests) {
+    assert.equal(method, 'GET');
+    assert.equal(hasBody, false);
+    assert.ok(samplePaths.has(path), 'Local capture import requested unexpected URL ' + path);
+    assert.ok(!path.includes('?') && !path.includes(canary));
+  }
+  for (const [method, url] of requests.filter(([, url]) => /^(?:https?|wss?):/.test(url))) {
+    assert.deepEqual([method, new URL(url).origin], ['GET', origin]);
+  }
+});
