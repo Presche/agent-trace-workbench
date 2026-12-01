@@ -130,7 +130,7 @@
             <option value="removed">Removed</option>
           </select>
         </label>
-        <span id="change-count" class="result-count"></span>
+        <span id="change-count" class="result-count" aria-live="polite"></span>
       </div>
       <div id="change-table" class="table-scroll">
         <table aria-label="Comparison changes">
@@ -139,7 +139,10 @@
         </table>
       </div>
       <p id="change-empty" class="empty-message" hidden></p>
-      <button id="more-changes" class="button button-quiet show-more" type="button" hidden>Show more changes</button>
+      <div id="change-pages" class="table-pager" role="group" aria-label="Comparison pages" hidden>
+        <button id="change-prev" class="button button-quiet" type="button">Previous</button>
+        <button id="change-next" class="button button-quiet" type="button">Next</button>
+      </div>
     </section>
 
     <section id="timeline" class="workspace-section" aria-labelledby="timeline-title" hidden>
@@ -159,7 +162,7 @@
       </div>
       <div class="timeline-body">
         <div class="timeline-list">
-          <p id="timeline-count" class="result-count"></p>
+          <p id="timeline-count" class="result-count" aria-live="polite"></p>
           <div id="timeline-table" class="table-scroll">
             <table aria-label="Trace steps">
               <thead><tr><th scope="col">Step</th><th scope="col">State</th><th id="step-start-heading" scope="col">Start</th><th id="step-duration-heading" scope="col">Duration</th></tr></thead>
@@ -167,7 +170,10 @@
             </table>
           </div>
           <p id="timeline-empty" class="empty-message" hidden></p>
-          <button id="more-steps" class="button button-quiet show-more" type="button" hidden>Show more steps</button>
+          <div id="step-pages" class="table-pager" role="group" aria-label="Timeline pages" hidden>
+            <button id="step-prev" class="button button-quiet" type="button">Previous</button>
+            <button id="step-next" class="button button-quiet" type="button">Next</button>
+          </div>
         </div>
         <aside class="inspector" aria-labelledby="inspector-title" tabindex="-1">
           <h3 id="inspector-title">Step details</h3>

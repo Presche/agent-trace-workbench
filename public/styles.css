@@ -142,7 +142,7 @@ tr:hover td { background: #202927; }
 .step-subtitle { display: block; color: var(--faint); font: 10px var(--mono); overflow-wrap: anywhere; margin-top: 3px; }
 .reasons { padding-inline-start: 1.1em; margin-block: 0; }
 .numeric-cell { white-space: nowrap; font: 11px var(--mono); }
-.show-more { margin: .63rem .94rem; }
+.table-pager { display: flex; gap: .5rem; margin: .63rem .94rem; }
 .empty-message { color: var(--muted); font-size: .86rem; padding: 1.1rem .94rem; }
 
 .timeline-filters { display: flex; flex-wrap: wrap; gap: 9px 12px; }

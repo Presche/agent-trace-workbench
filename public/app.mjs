@@ -14,8 +14,8 @@ const state = {
   comparison: null,
   policy: null,
   selection: null,
-  changeLimit: pageSize,
-  stepLimit: pageSize,
+  changePage: 0,
+  stepPage: 0,
   demoRequest: null,
 };
 const runControls = Object.fromEntries(sides.map((side) => [side, {
@@ -203,18 +203,36 @@ function renderComparison() {
   renderChanges();
 }
 
+function displayPage(items, key, prefix, countId) {
+  const pages = Math.ceil(items.length / pageSize);
+  const page = Math.max(0, Math.min(state[key], pages - 1));
+  state[key] = page;
+  const start = page * pageSize;
+  const end = Math.min(start + pageSize, items.length);
+  const range = !items.length || start + 1 === end ? number.format(end) :
+    number.format(start + 1) + '–' + number.format(end);
+  element(countId).textContent = range + ' of ' + number.format(items.length);
+  element(prefix + '-pages').hidden = pages < 2;
+  const previous = element(prefix + '-prev');
+  const next = element(prefix + '-next');
+  const focused = document.activeElement;
+  previous.disabled = page === 0;
+  next.disabled = page + 1 >= pages;
+  if (pages > 1 && focused === previous && previous.disabled) next.focus({ preventScroll: true });
+  if (pages > 1 && focused === next && next.disabled) previous.focus({ preventScroll: true });
+  return items.slice(start, end);
+}
+
 function renderChanges() {
   const result = state.comparison;
   if (!result) return;
   const filter = element('change-filter').value;
   const changes = result.changes.filter((change) =>
     filter === 'all' || (filter === 'regression' ? change.regression : change.change === filter));
-  const visible = changes.slice(0, state.changeLimit);
-  element('change-count').textContent = number.format(visible.length) + ' of ' + number.format(changes.length);
+  const visible = displayPage(changes, 'changePage', 'change', 'change-count');
   element('change-table').hidden = changes.length === 0;
   element('change-empty').hidden = changes.length !== 0;
   element('change-empty').textContent = filter === 'all' ? 'The captures have no changes.' : 'No changes match this filter.';
-  element('more-changes').hidden = visible.length === changes.length;
   const rows = visible.map((change) => {
     const row = node('tr');
     const category = node('td');
@@ -273,6 +291,19 @@ function renderInspector(side, group) {
   }
 }
 
+function filteredSteps(group, side) {
+  const filter = element('step-filter').value;
+  const query = element('step-query').value.trim().toLowerCase();
+  const format = state.runs[side].trace.format;
+  const lineQuery = format === 'otlp' ? null : /^(?:line\s*:?\s*)?([0-9]+)$/.exec(query);
+  const sourceLine = lineQuery ? Number(lineQuery[1]) : null;
+  return group.steps.filter((step) => {
+    if (filter !== 'all' && step.state !== filter) return false;
+    if (sourceLine !== null) return sourceLine === step.line || sourceLine === step.endLine;
+    return !query || step.label.toLowerCase().includes(query) || step.kind.toLowerCase().includes(query);
+  });
+}
+
 function renderTimeline(keepFocusId = null) {
   const sideSelect = element('timeline-side');
   for (const option of sideSelect.options) option.disabled = !state.runs[option.value];
@@ -281,22 +312,18 @@ function renderTimeline(keepFocusId = null) {
   const group = selectedGroup(side);
   element('timeline').hidden = !group;
   if (!group) return;
-  const cli = state.runs[side].trace.format === 'codex';
-  const lineBased = cli || state.runs[side].trace.format === 'codex-history';
+  const format = state.runs[side].trace.format;
+  const cli = format === 'codex';
+  const lineBased = cli || format === 'codex-history';
+  element('step-query').placeholder = format === 'otlp' ? 'Label or kind' : 'Label, kind, or line';
   element('step-start-heading').textContent = lineBased ? 'Line' : 'Start';
   element('step-duration-heading').textContent = cli ? 'Exit code' : 'Duration';
-  const filter = element('step-filter').value;
-  const query = element('step-query').value.trim().toLowerCase();
-  const steps = group.steps.filter((step) =>
-    (filter === 'all' || step.state === filter) &&
-    (!query || step.label.toLowerCase().includes(query) || step.kind.toLowerCase().includes(query)));
-  const visible = steps.slice(0, state.stepLimit);
+  const steps = filteredSteps(group, side);
+  const visible = displayPage(steps, 'stepPage', 'step', 'timeline-count');
   const maxDuration = group.steps.reduce((maximum, step) => Math.max(maximum, step.durationMs ?? 0), 0);
-  element('timeline-count').textContent = number.format(visible.length) + ' of ' + number.format(steps.length) + ' steps';
   element('timeline-table').hidden = steps.length === 0;
   element('timeline-empty').hidden = steps.length !== 0;
   element('timeline-empty').textContent = 'No steps match these filters.';
-  element('more-steps').hidden = visible.length === steps.length;
   let focusTarget;
   const rows = visible.map((step) => {
     const row = node('tr');
@@ -330,7 +357,18 @@ function renderTimeline(keepFocusId = null) {
 function selectStep(side, step, jump = false) {
   if (element('timeline-side').value !== side) {
     element('timeline-side').value = side;
-    state.stepLimit = pageSize;
+    state.stepPage = 0;
+  }
+  if (jump) {
+    const group = selectedGroup(side);
+    const matchesStep = (item) => item.id === step.id;
+    let index = filteredSteps(group, side).findIndex(matchesStep);
+    if (index < 0) {
+      element('step-filter').value = 'all';
+      element('step-query').value = '';
+      index = group.steps.findIndex(matchesStep);
+    }
+    state.stepPage = Math.floor(Math.max(index, 0) / pageSize);
   }
   state.selection = { side, id: step.id };
   renderTimeline(jump ? null : step.id);
@@ -378,8 +416,8 @@ function refreshAnalysis() {
 
 function restartViews() {
   state.selection = null;
-  state.stepLimit = pageSize;
-  state.changeLimit = pageSize;
+  state.stepPage = 0;
+  state.changePage = 0;
 }
 
 function cancelDemo() {
@@ -550,7 +588,7 @@ for (const button of document.querySelectorAll('[data-demo]')) {
   button.addEventListener('click', () => { void sample(button.dataset.demo); });
 }
 function applyPolicy() {
-  state.changeLimit = pageSize;
+  state.changePage = 0;
   refreshAnalysis();
 }
 element('policy').addEventListener('submit', (event) => {
@@ -559,28 +597,33 @@ element('policy').addEventListener('submit', (event) => {
 });
 element('policy').addEventListener('change', applyPolicy);
 element('change-filter').addEventListener('change', () => {
-  state.changeLimit = pageSize;
-  renderChanges();
-});
-element('more-changes').addEventListener('click', () => {
-  state.changeLimit += pageSize;
+  state.changePage = 0;
   renderChanges();
 });
 element('timeline-side').addEventListener('change', () => {
   state.selection = null;
-  state.stepLimit = pageSize;
+  state.stepPage = 0;
   renderTimeline();
 });
 element('step-filter').addEventListener('change', () => {
-  state.stepLimit = pageSize;
+  state.stepPage = 0;
   renderTimeline();
 });
 element('step-query').addEventListener('input', () => {
-  state.stepLimit = pageSize;
+  state.stepPage = 0;
   renderTimeline();
 });
-element('more-steps').addEventListener('click', () => {
-  state.stepLimit += pageSize;
-  renderTimeline();
-});
+for (const [prefix, key, render] of [
+  ['change', 'changePage', renderChanges],
+  ['step', 'stepPage', renderTimeline],
+]) {
+  element(prefix + '-prev').addEventListener('click', () => {
+    state[key]--;
+    render();
+  });
+  element(prefix + '-next').addEventListener('click', () => {
+    state[key]++;
+    render();
+  });
+}
 element('download').addEventListener('click', downloadReport);

@@ -1,6 +1,6 @@
 {
   "name": "agent-trace-workbench",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Local review and regression comparison for Codex, ACP, and OTLP runs",

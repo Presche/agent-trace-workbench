@@ -90,6 +90,7 @@ test('worktree lookup finds a merge after the original checkout is removed', asy
   } };
   await writeFile(session, `${JSON.stringify(header)}\n`);
   assert.deepEqual(locateWithCli(session), { source: 'session-start', ...result });
+  await assert.rejects(locateWorktrees(main, merge, { matchPatch: true }), /single local parent/);
 });
 
 test('an off-HEAD commit is distinct from an unavailable commit ID', async (t) => {
@@ -118,4 +119,108 @@ test('worktree lookup accepts full SHA-256 IDs and rejects 40-character abbrevia
   const result = await locateWorktrees(main, initial);
   assert.equal(result.checkouts[0].relationship, 'exact');
   await assert.rejects(locateWorktrees(main, initial.slice(0, 40)), /does not match the repository/);
+});
+
+test('patch lookup distinguishes cherry-picks, squashes, whitespace changes and ancestry', async (t) => {
+  const { main, root, initial } = await createRepository(t);
+  function checkout(name) {
+    const path = join(root, name);
+    git(main, 'worktree', 'add', '--quiet', '-b', name, path, initial);
+    return path;
+  }
+  async function change(path, file, bytes) {
+    await writeFile(join(path, file), bytes);
+    git(path, 'add', '--', file);
+    git(path, 'commit', '--quiet', '-m', file);
+    return git(path, 'rev-parse', 'HEAD');
+  }
+  const first = await change(main, 'a.txt', 'one two\n');
+  const last = await change(main, 'b.txt', 'three\n');
+  const cherry = checkout('cherry');
+  git(cherry, 'commit', '--quiet', '--allow-empty', '-m', 'Independent history');
+  git(cherry, 'cherry-pick', first);
+  const picked = git(cherry, 'rev-parse', 'HEAD');
+  assert.notEqual(picked, first);
+  git(cherry, 'commit', '--quiet', '--allow-empty', '-m', 'More history');
+  const squash = checkout('squash');
+  git(squash, 'merge', '--quiet', '--squash', 'main');
+  git(squash, 'commit', '--quiet', '-m', 'Squashed pair');
+  const squashed = git(squash, 'rev-parse', 'HEAD');
+  const whitespace = checkout('whitespace');
+  await change(whitespace, 'a.txt', 'one  two\n');
+  checkout('unrelated');
+
+  const single = await locateWorktrees(main, first, { matchPatch: true });
+  const singleByBranch = Object.fromEntries(single.checkouts.map((item) => [item.branch, item]));
+  assert.equal(singleByBranch.main.relationship, 'contains');
+  assert.equal(singleByBranch.cherry.relationship, 'not-reachable');
+  assert.deepEqual(singleByBranch.cherry.patchMatches, [picked]);
+  for (const branch of ['main', 'squash', 'whitespace', 'unrelated']) assert.deepEqual(singleByBranch[branch].patchMatches, []);
+  assert.deepEqual(single.patchSearch, {
+    base: initial, limit: 50, skippedCandidates: 0, truncatedCheckouts: 0, incompleteCheckouts: 0,
+  });
+  const range = await locateWorktrees(main, last, { matchPatch: true, base: initial.toUpperCase() });
+  const matches = range.checkouts.filter((item) => item.patchMatches.length > 0);
+  assert.deepEqual(matches.map((item) => [item.branch, item.relationship, item.patchMatches]), [
+    ['squash', 'not-reachable', [squashed]],
+  ]);
+  await assert.rejects(locateWorktrees(main, initial, { matchPatch: true }), /single local parent/);
+  await assert.rejects(locateWorktrees(main, last, { matchPatch: true, base: picked }), /local ancestor/);
+  await assert.rejects(locateWorktrees(main, last, { matchPatch: true, base: last }), /patch is empty/);
+  await assert.rejects(locateWorktrees(main, last, { matchPatch: true, base: first.slice(0, 10) }), /full hexadecimal base/);
+
+  git(main, 'switch', '--quiet', '-c', 'clean', initial);
+  const report = JSON.parse(execFileSync(process.execPath, ['src/cli.mjs', 'locate-worktree',
+    '--repo', main, '--commit', last, '--base', initial, '--json'], {
+    cwd: new URL('../', import.meta.url), encoding: 'utf8', timeout: 35_000, windowsHide: true,
+  }));
+  assert.equal(report.source, 'explicit');
+  assert.ok(report.checkouts.every((item) => item.relationship === 'not-reachable'));
+  assert.deepEqual(report.checkouts.find((item) => item.branch === 'squash').patchMatches, [squashed]);
+});
+
+test('patch lookup bounds oversized diffs while preserving other matches and SHA-256 IDs', async (t) => {
+  const { main, root, initial } = await createRepository(t, 'sha256');
+  await writeFile(join(main, 'change'), 'small\n');
+  git(main, 'add', 'change');
+  git(main, 'commit', '--quiet', '-m', 'Source');
+  const source = git(main, 'rev-parse', 'HEAD');
+  const side = join(root, 'oversized');
+  git(main, 'worktree', 'add', '--quiet', '-b', 'oversized', side, initial);
+  await writeFile(join(side, 'big'), 'a'.repeat(1024 * 1024 + 16) + '\n');
+  git(side, 'add', 'big');
+  git(side, 'commit', '--quiet', '-m', 'Large diff');
+  const large = git(side, 'rev-parse', 'HEAD');
+  git(side, 'cherry-pick', source);
+  const picked = git(side, 'rev-parse', 'HEAD');
+  const result = await locateWorktrees(side, source, { matchPatch: true });
+  assert.deepEqual(result.checkouts.find((item) => item.branch === 'oversized').patchMatches, [picked]);
+  assert.equal(result.patchSearch.skippedCandidates, 1);
+  assert.equal(result.patchSearch.incompleteCheckouts, 1);
+  await assert.rejects(locateWorktrees(main, large, { matchPatch: true }), /source patch.*1 MiB/);
+});
+
+test('a patch is visible at position 50 but outside the search at position 51', async (t) => {
+  const { main, root, initial } = await createRepository(t);
+  await writeFile(join(main, 'change'), 'inside the boundary\n');
+  git(main, 'add', 'change');
+  git(main, 'commit', '--quiet', '-m', 'Source');
+  const source = git(main, 'rev-parse', 'HEAD');
+  const side = join(root, 'beyond');
+  git(main, 'worktree', 'add', '--quiet', '-b', 'beyond', side, initial);
+  git(side, 'commit', '--quiet', '--allow-empty', '-m', 'Independent history');
+  git(side, 'cherry-pick', source);
+  const picked = git(side, 'rev-parse', 'HEAD');
+  for (let position = 1; position < 50; position++) {
+    git(side, 'commit', '--quiet', '--allow-empty', '-m', 'Later commit');
+  }
+  git(side, 'worktree', 'add', '--quiet', '-b', 'boundary', join(root, 'boundary'));
+  git(side, 'commit', '--quiet', '--allow-empty', '-m', 'The fiftieth later commit');
+
+  const result = await locateWorktrees(main, source, { matchPatch: true });
+  const matches = Object.fromEntries(result.checkouts.map((item) => [item.branch, item.patchMatches]));
+  assert.deepEqual(matches, { main: [], boundary: [picked], beyond: [] });
+  assert.deepEqual(result.patchSearch, {
+    base: initial, limit: 50, skippedCandidates: 0, truncatedCheckouts: 2, incompleteCheckouts: 0,
+  });
 });

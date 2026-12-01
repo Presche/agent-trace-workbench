@@ -45,6 +45,8 @@ Open a `rollout-*.jsonl` file from a dated folder under `~/.codex/sessions`. On 
 
 The browser imports the file in a background worker and shows progress. Use **Cancel import** or select another file to stop reading. The CLI uses the same streaming parser for session files.
 
+The timeline and comparison show up to 50 rows at a time. Use **Find steps** with a value like `line:7205` to find an exact source or outcome line in a Codex or ACP capture. Evidence links take you to the matching step and page.
+
 The importer recognizes recorded turn transitions and known command outcomes. A recorded aborted turn is shown as stopped. If there is no observed terminal event, the overview shows an incomplete capture. A truncated last JSON record can be reviewed up to the last valid line. Comparisons require a complete last record. Standard rollouts can omit approval requests, so the overview leaves their status unknown. Synthetic tests cover legacy and paginated records. See the [Codex rollout recorder](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/recorder.rs) and [persistence policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/policy.rs).
 
 ### Codex CLI JSONL
@@ -79,7 +81,7 @@ Supply a trace export request with `resourceSpans`, `scopeSpans` and `spans`, us
 
 Token fields are read from recognized model operations and kept as per-span metadata. For the GenAI cache write rename, the current field takes precedence and conflicting dual emission is reported. Parent aggregates are left out. See [GenAI semantic conventions v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0).
 
-## Find a checkout that contains a commit
+## Find a checkout with the agent's changes
 
 If an agent's worktree or branch has been removed, select the local repository and use the commit the agent created. This command requires Git 2.45 or later to disable lazy fetching.
 
@@ -88,7 +90,16 @@ node src/cli.mjs locate-worktree --repo "/path/to/project" --commit FULL_COMMIT_
 node src/cli.mjs locate-worktree path/to/rollout-example.jsonl --repo "/path/to/project"
 ```
 
-The second command uses the recorded **starting** commit when present. Use `--commit` to locate a specific result from the run. The output lists checkout paths and marks whether each HEAD is exactly at the commit, contains it in its Git ancestry, or is unavailable. The lookup reads the chosen repository and never checks out a branch or resumes an agent. It finds committed history with the original commit ID. Squash merges, cherry-picks and uncommitted changes may need separate evidence.
+The second command uses the recorded **starting** commit when present. Use `--commit` to locate a specific result from the run. The output lists checkout paths and marks whether each HEAD is exactly at the commit, contains it in its Git ancestry, or is unavailable. The lookup reads the chosen repository and never checks out a branch or resumes an agent.
+
+If cherry-pick, rebase, or squash changed the commit ID, ask for an equivalent patch. The original commit object must still exist locally. With `--match-patch` alone, the source is the requested commit's diff against its single parent. Use `--base` with an ancestor before the original series to find a single commit with the same combined diff, such as a squash merge.
+
+```sh
+node src/cli.mjs locate-worktree --repo "/path/to/project" --commit ORIGINAL_SHA --match-patch
+node src/cli.mjs locate-worktree --repo "/path/to/project" --commit ORIGINAL_TIP_SHA --base ORIGINAL_BASE_SHA
+```
+
+The report retains the ancestry status and adds matching commit IDs. For checkouts where the original commit is unreachable, the lookup scans up to 50 recent first-parent commits and reports when the limit or a scan error leaves part of history unsearched. Matching uses [Git's verbatim patch ID](https://git-scm.com/docs/git-patch-id), which checks the full diff and preserves whitespace. An equivalent patch in history can later have been reverted or changed. Working tree edits and uncommitted content are outside the scan.
 
 Use `--json` for scripting. These explicit local Git reports include paths and commit IDs. Browser summaries and handoffs continue to omit them.
 

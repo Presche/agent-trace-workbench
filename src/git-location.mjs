@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { realpath, stat } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { findPatchMatches } from './git-patch.mjs';
 
 const objectIdLength = { sha1: 40, sha256: 64 };
 const commonDirArgs = ['--path-format=absolute', '--git-common-dir'];
@@ -18,14 +19,14 @@ function createGitReader(cwd) {
   env.GIT_ALLOW_PROTOCOL = '';
   const deadline = performance.now() + 30_000;
 
-  return (args) => new Promise((resolveCommand, reject) => {
+  return (args, { input, binary = false } = {}) => new Promise((resolveCommand, reject) => {
     const timeout = Math.min(10_000, Math.floor(deadline - performance.now()));
     if (timeout <= 0) {
       reject(new Error('Git worktree lookup timed out.'));
       return;
     }
-    execFile('git', ['--no-lazy-fetch', '--no-optional-locks', '--no-replace-objects', ...args], {
-      cwd, env, timeout, maxBuffer: 1024 * 1024, windowsHide: true,
+    const child = execFile('git', ['--no-lazy-fetch', '--no-optional-locks', '--no-replace-objects', ...args], {
+      cwd, env, timeout, encoding: binary ? null : 'utf8', maxBuffer: 1024 * 1024, windowsHide: true,
     }, (error, stdout) => {
       if (!error || typeof error.code === 'number') {
         resolveCommand({ code: error?.code ?? 0, stdout });
@@ -39,6 +40,10 @@ function createGitReader(cwd) {
         reject(new Error('Could not run Git for worktree lookup.'));
       }
     });
+    if (input !== undefined) {
+      child.stdin.on('error', () => reject(new Error('Could not supply input to Git for worktree lookup.')));
+      child.stdin.end(input);
+    }
   });
 }
 
@@ -65,8 +70,15 @@ function parseWorktrees(output) {
   return checkouts;
 }
 
-export async function locateWorktrees(repository, commit) {
+export async function locateWorktrees(repository, commit, { matchPatch = false, base } = {}) {
   if (!isObjectId(commit)) throw new Error('Provide a full 40- or 64-character hexadecimal commit ID.');
+  if (base !== undefined) {
+    if (!matchPatch) throw new Error('Patch matching must be enabled to supply a base.');
+    if (!isObjectId(base) || base.length !== commit.length) {
+      throw new Error('Provide a full hexadecimal base commit ID in the same object format as the commit.');
+    }
+    base = base.toLowerCase();
+  }
   if (typeof repository !== 'string' || !repository.trim() || repository.includes('\0')) {
     throw new Error('Provide a Git repository directory.');
   }
@@ -117,5 +129,7 @@ export async function locateWorktrees(repository, commit) {
     }
     checkout.relationship = relationships.get(checkout.head);
   }
-  return { commit, checkouts };
+  const result = { commit, checkouts };
+  if (matchPatch) result.patchSearch = await findPatchMatches(git, commit, base, checkouts);
+  return result;
 }
