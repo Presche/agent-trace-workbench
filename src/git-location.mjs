@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
@@ -81,10 +81,12 @@ export async function locateWorktrees(repository, commit) {
   if (repositoryInfo.code !== 0) throw new Error('Could not read a Git repository from the selected directory.');
   const formatEnd = repositoryInfo.stdout.indexOf('\n');
   const format = repositoryInfo.stdout.slice(0, formatEnd).trim();
-  const commonDir = repositoryInfo.stdout.slice(formatEnd + 1).replace(lineEnding, '');
+  const listedCommonDir = repositoryInfo.stdout.slice(formatEnd + 1).replace(lineEnding, '');
   if (commit.length !== objectIdLength[format]) {
     throw new Error('Commit ID length does not match the repository’s object format.');
   }
+  const commonDir = await realpath(listedCommonDir).catch(() => null);
+  if (!commonDir) throw new Error('Could not resolve the selected repository’s Git directory.');
   const object = await git(['cat-file', '-t', commit]);
   if (object.code !== 0 || object.stdout.trim() !== 'commit') {
     throw new Error(`Commit ${commit} is not available as a local Git commit.`);
@@ -103,9 +105,11 @@ export async function locateWorktrees(repository, commit) {
     if (current.code !== 0) continue;
     const currentInfo = current.stdout.replace(lineEnding, '');
     const currentHeadStart = currentInfo.lastIndexOf('\n') + 1;
-    const currentDir = currentInfo.slice(0, currentHeadStart).replace(lineEnding, '');
     const currentHead = currentInfo.slice(currentHeadStart);
-    if (!currentDir || relative(commonDir, currentDir) || currentHead !== checkout.head) continue;
+    if (currentHead !== checkout.head) continue;
+    const listedCurrentDir = currentInfo.slice(0, currentHeadStart).replace(lineEnding, '');
+    const currentDir = await realpath(listedCurrentDir).catch(() => null);
+    if (!currentDir || relative(commonDir, currentDir)) continue;
     if (!relationships.has(checkout.head)) {
       const ancestry = await git(['merge-base', '--is-ancestor', commit, checkout.head]);
       const relationship = ancestry.code === 0 ? 'contains' : ancestry.code === 1 ? 'not-reachable' : 'unavailable';

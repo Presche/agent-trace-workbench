@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { locateWorktrees } from '../src/git-location.mjs';
 
@@ -21,7 +21,9 @@ function git(cwd, ...args) {
 }
 
 async function createRepository(t, format = 'sha1') {
-  const temp = resolve(tmpdir());
+  // Windows runners can expose TEMP through a DOS short path. Git reports the
+  // resolved checkout path, so use the same canonical root for test assertions.
+  const temp = await realpath(tmpdir());
   const root = await mkdtemp(join(temp, 'trace-worktrees-'));
   t.after(async () => {
     assert.equal(dirname(root), temp);
