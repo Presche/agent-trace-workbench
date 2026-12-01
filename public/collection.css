@@ -17,3 +17,18 @@
 .run-body .unavailable{color:var(--muted);margin:.6rem 0}
 .collection-pager{display:flex;align-items:center;justify-content:space-between;gap:9px;border-top:1px solid var(--border);padding:10px 16px}
 @media(max-width:680px){.import{align-items:stretch;flex-direction:column;gap:10px}.import .drop-zone{min-height:65px}.collection .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{align-items:stretch;flex-wrap:wrap}.filters label:first-child{flex:1;min-width:min(100%,185px)}.run summary{padding:12px 9px;gap:8px}.run-body{padding:6px 12px 14px}.collection-pager{padding:10px}.header-inner>.button{font-size:.7rem}}
+.collection-report-action{padding:0 16px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:.78rem}
+#timeline{width:min(42rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;padding:1rem;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:.75rem}
+#timeline::backdrop{background:rgb(4 11 10 / .76)}
+.timeline-header,.timeline-nav{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem}
+.timeline-header>div{min-width:0}
+.timeline-header h2{font-size:1.2rem;margin:0;overflow-wrap:anywhere}
+#timeline-group,#timeline-status{color:var(--muted);font-size:.82rem}
+#timeline-group{margin:.25rem 0;overflow-wrap:anywhere}
+#timeline-close{flex-shrink:0}
+#timeline-steps{max-height:min(55dvh,34rem);overflow-y:auto;overscroll-behavior:contain;padding:0 0 0 3.25rem;margin:.5rem 0 1rem}
+#timeline-steps li{padding:.55rem .5rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+#timeline-steps li::marker{font:12px var(--mono);color:var(--muted)}
+.step-label{font-size:.9rem}.step-fields{display:flex;gap:.25rem .85rem;align-items:center;flex-wrap:wrap;font:12px/1.5 var(--mono);color:var(--muted)}
+.first-failure{background:var(--elevated);border-inline-start:3px solid #efac78}.failure-mark{color:#efac78}
+.timeline-nav{align-items:center;justify-content:flex-start;flex-wrap:wrap}

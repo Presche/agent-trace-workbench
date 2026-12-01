@@ -26,11 +26,19 @@ Open the loopback URL printed by the server. Choose **Codex session** under **Tr
 
 Choose **Review a collection of runs** on the home page, or visit `/collection.html` on the same local server. Select up to 32 saved Codex, ACP or OpenTelemetry captures. Files can use different formats, and one file can contain several runs. The inbox puts runs with recorded failures or unfinished work near the top. Search the filename or group to find a session, then expand it to see the first recorded failure, the last successful step and a downloadable Markdown handoff.
 
+Choose **Inspect steps** to open the selected run at its first recorded failure. Page through 40 steps at a time to see what happened before and after it. When the capture records a source line or exit code, the timeline includes it. Each step uses the reader's normalized activity label. Close the timeline to return to the same collection.
+
+**Download collection report** saves the full collection as a standalone HTML file. A teammate can open it offline and expand the summarized evidence for each run. Review the filenames and group labels before sharing. A search or status filter affects only the on-screen list.
+
 You can run the same review in a terminal:
 
 ```sh
 node src/cli.mjs inbox fixtures/history-candidate.jsonl fixtures/acp-baseline.jsonl fixtures/otlp-candidate.json --json
+node src/cli.mjs inbox fixtures/history-candidate.jsonl fixtures/codex-baseline.jsonl --html handoff.html
+node src/cli.mjs timeline fixtures/history-candidate.jsonl
 ```
+
+For a capture containing multiple groups, use `inspect` to list their IDs, then pass `--group ID` to `timeline`. Use `--page 1` to start at the beginning or `--json` for structured output. The HTML export requires a fresh filename. You can combine `--html` and `--json` to save the report and send JSON to standard output.
 
 The inbox describes the events in the selected files. A capture that ends mid-turn can tell you where recording stopped. Check the agent itself for its current status. A collection holds up to 20,000 run groups. A file that would exceed the remaining space is listed for separate review, so each accepted file keeps all its groups. If a file cannot be included, the other results remain available and the CLI exits 2. Recorded task failures are valid review results.
 

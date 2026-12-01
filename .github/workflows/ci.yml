@@ -24,3 +24,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+      - name: Test the run collection in a real browser
+        if: matrix.node == 22
+        shell: pwsh
+        run: |
+          $testFile = 'test/collection-browser.test.mjs'
+          if ($IsWindows) {
+            $browser = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft/Edge/Application/msedge.exe'
+          } else {
+            $browser = (Get-Command google-chrome -CommandType Application -ErrorAction Stop).Source
+          }
+          if (!(Test-Path -LiteralPath $browser -PathType Leaf)) { throw "Browser unavailable: $browser" }
+          if (!(Test-Path -LiteralPath $testFile -PathType Leaf)) { throw "Test unavailable: $testFile" }
+          $env:PREVIEW_BROWSER = $browser
+          node --test --test-concurrency=1 $testFile
+          exit $LASTEXITCODE

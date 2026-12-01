@@ -78,7 +78,27 @@ function openBrowser(profile, onEvent) {
   return { call, close };
 }
 
-test('multi-file review filters local captures and downloads only a selected valid handoff', {
+async function createSameNameCaptures(scratch, baseline, canary) {
+  const left = join(scratch, 'left'), right = join(scratch, 'right');
+  await Promise.all([mkdir(left), mkdir(right)]);
+  const name = 'shared.jsonl';
+  const lines = [
+    { type: 'thread.started', thread_id: 'private-secondary-thread' },
+    { type: 'turn.started' },
+    ...Array.from({ length: 48 }, (_, index) => ({
+      type: 'item.completed',
+      item: { id: 'item_' + index, type: 'command_execution', command: canary,
+        aggregated_output: canary, status: index === 44 ? 'failed' : 'completed', exit_code: index === 44 ? 17 : 0 },
+    })),
+    { type: 'turn.completed' },
+  ];
+  const paths = [join(left, name), join(right, name)];
+  await Promise.all([writeFile(paths[0], baseline),
+    writeFile(paths[1], baseline.trimEnd() + '\n' + lines.map(line => JSON.stringify(line)).join('\n'))]);
+  return paths;
+}
+
+test('multi-file review filters, downloads handoffs and inspects the exact selected run', {
   skip: !process.env.PREVIEW_BROWSER, timeout: 90_000,
 }, async t => {
   const temp = resolve(tmpdir());
@@ -98,6 +118,7 @@ test('multi-file review filters local captures and downloads only a selected val
   await Promise.all([mkdir(profile), mkdir(downloads), writeFile(healthy, await fixture('baseline')),
     writeFile(failed, (await fixture('candidate')).replace('One example check failed.', canary)),
     writeFile(invalid, '{malformed ' + canary)]);
+  const sameNameFiles = await createSameNameCaptures(scratch, await fixture('baseline'), canary);
 
   server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -136,6 +157,16 @@ test('multi-file review filters local captures and downloads only a selected val
   await waitForPage('document.readyState === "complete" && !!document.querySelector("#sample")', 'collection page');
   await evaluate('document.querySelector("#sample").click()');
   await waitForPage('Number(document.querySelector("#count-files").textContent) === 3 && document.querySelectorAll("#rows details").length >= 3', 'three demo captures');
+  const click = selector => evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const timelineHas = number => '!!document.querySelector(\'#timeline[open] #timeline-steps > li[data-step="' + number + '"]\')';
+  const openSteps = async selector => {
+    await click(selector + ' > summary');
+    await waitForPage('!!document.querySelector(' + JSON.stringify(selector + ' .inspect-steps') + ')', 'inspect steps button');
+    await click(selector + ' .inspect-steps');
+  };
+  await openSteps('#rows > details:first-child');
+  await waitForPage(timelineHas(1), 'sample timeline');
+  await click('#timeline-close');
   const samplePaths = new Set(serverRequests.map(request => request.path));
 
   const { root } = await call('DOM.getDocument');
@@ -164,12 +195,56 @@ test('multi-file review filters local captures and downloads only a selected val
   const markdown = () => readdir(downloads).then(names => names.filter(name => name.endsWith('.md')));
   const filename = await until(async () => (await markdown())[0], 'Markdown download');
   assert.equal((await readFile(join(downloads, filename), 'utf8')).trim(), handoff.trim());
+  await click('#export-report');
+  const exported = await until(async () => {
+    const html = await readFile(join(downloads, 'run-collection.html'), 'utf8').catch(() => '');
+    return html.includes('</html>') && html;
+  }, 'complete collection report');
+  assert.match(exported, /failed\.jsonl/);
+  assert.match(exported, /normal\.jsonl/);
+  assert.ok(!exported.includes(canary) && !exported.includes(scratch) && !exported.includes('npm test'));
   await evaluate('search.value=""; search.dispatchEvent(new Event("input", {bubbles:true}))');
+
+  await selectFiles(sameNameFiles);
+  await waitForPage(rows + '.length === 3 && document.querySelector("#rows").innerText.includes("shared.jsonl")', 'three runs from two identically named files');
+  await evaluate('filter.value="attention"; filter.dispatchEvent(new Event("change"))');
+  assert.equal(await evaluate(rows + '.length'), 1);
+  await openSteps('#rows > details:first-child');
+  await waitForPage(timelineHas(46), 'page containing first failed command in the second file and thread');
+  assert.equal(await evaluate('document.querySelector("#timeline-title").textContent.includes("shared.jsonl")'), true);
+  assert.match(await evaluate('document.querySelector("#timeline-group").textContent'), /Thread 2/i);
+  assert.equal(await evaluate('document.querySelector("#timeline-steps > .first-failure").dataset.step'), '46');
+  assert.match(await evaluate('document.querySelector("#timeline-steps > .first-failure .step-exit").textContent'), /\b17\b/);
+  assert.match(await evaluate('document.querySelector("#timeline-steps > .first-failure .step-line").textContent'), /\b54\b/);
+  assert.ok(!(await evaluate('document.querySelector("#timeline").textContent')).includes(canary));
+  assert.equal(await evaluate('document.querySelector("#timeline").scrollWidth <= document.querySelector("#timeline").clientWidth'), true);
+  await click('#timeline-prev');
+  await waitForPage(timelineHas(1), 'first page of timeline');
+  assert.equal(await evaluate('document.querySelectorAll("#timeline-steps > li").length'), 40);
+  await click('#timeline-next');
+  await waitForPage(timelineHas(46), 'next page of timeline');
+  await click('#timeline-prev');
+  await waitForPage(timelineHas(1), 'first page before jumping');
+  await click('#timeline-failure');
+  await waitForPage(timelineHas(46), 'jump to first failure across pages');
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await waitForPage('!document.querySelector("#timeline").open', 'dismiss timeline');
+
+  // Cancel from the actual file input's change event, before this replacement worker returns.
+  await evaluate('document.querySelector("#files").addEventListener("change", () => document.querySelector("#cancel").click(), { once: true })');
+  await selectFiles([invalid]);
+  await waitForPage('document.querySelector("#status").textContent.includes("cancelled")', 'cancel replacement');
+  await click('#rows details[open] .inspect-steps');
+  await waitForPage(timelineHas(46), 'same selected file is still available after cancellation');
+  await click('#timeline-close');
+
   await selectFiles([invalid]);
   await waitForPage('Number(document.querySelector("#count-unreadable").textContent) === 1 && document.querySelector("#rows").innerText.includes("invalid.jsonl")', 'unreadable capture');
   await evaluate(rows + '[0].querySelector("summary").click()');
   await waitForPage('!!document.querySelector("#rows details[open] .unavailable")', 'unreadable file details');
   assert.equal(await evaluate('document.querySelectorAll("#rows .download-handoff:not(:disabled)").length'), 0);
+  assert.equal(await evaluate('document.querySelectorAll("#rows .inspect-steps").length'), 0);
   assert.deepEqual(await markdown(), [filename]);
 
   assert.deepEqual(errors, []);
