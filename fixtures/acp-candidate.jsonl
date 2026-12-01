@@ -1,0 +1,11 @@
+{"connection":"three","from":"client","timestampMs":1000,"message":{"jsonrpc":"2.0","id":31,"method":"session/new","params":{"cwd":"/demo"}}}
+{"connection":"three","from":"agent","timestampMs":1035,"message":{"jsonrpc":"2.0","id":31,"result":{"sessionId":"demo-candidate"}}}
+{"connection":"three","from":"client","timestampMs":1070,"message":{"jsonrpc":"2.0","id":32,"method":"session/prompt","params":{"sessionId":"demo-candidate","prompt":[{"type":"text","text":"Review the example changelog."}]}}}
+{"connection":"three","from":"agent","timestampMs":1310,"message":{"jsonrpc":"2.0","id":32,"result":{"messageId":"other-id"}}}
+{"connection":"three","from":"agent","timestampMs":1311,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-candidate","update":{"sessionUpdate":"state_update","state":"running"}}}}
+{"connection":"three","from":"agent","timestampMs":1320,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-candidate","update":{"sessionUpdate":"tool_call","status":"in_progress","toolCallId":"another-tool"}}}}
+{"connection":"three","from":"agent","timestampMs":1390,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-candidate","update":{"sessionUpdate":"tool_call_update","status":"failed","toolCallId":"another-tool"}}}}
+{"connection":"three","from":"agent","timestampMs":1400,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-candidate","update":{"sessionUpdate":"agent_message","messageId":"other-answer","content":[{"type":"text","text":"Example fallback."}]}}}}
+{"connection":"three","event":"disconnect","timestampMs":1500}
+{"connection":"four","from":"client","timestampMs":1900,"message":{"jsonrpc":"2.0","id":5,"method":"session/resume","params":{"sessionId":"demo-candidate","replayFrom":{"type":"start"}}}}
+{"connection":"four","from":"agent","timestampMs":1940,"message":{"jsonrpc":"2.0","id":5,"result":{}}}

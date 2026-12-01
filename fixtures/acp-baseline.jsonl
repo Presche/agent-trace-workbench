@@ -1,0 +1,12 @@
+{"connection":"one","from":"client","timestampMs":10,"message":{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/demo"}}}
+{"connection":"one","from":"agent","timestampMs":45,"message":{"jsonrpc":"2.0","id":1,"result":{"sessionId":"demo-baseline"}}}
+{"connection":"one","from":"client","timestampMs":80,"message":{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"demo-baseline","prompt":[{"type":"text","text":"Review the example changelog."}]}}}
+{"connection":"one","from":"agent","timestampMs":120,"message":{"jsonrpc":"2.0","id":2,"result":{"messageId":"example"}}}
+{"connection":"one","from":"agent","timestampMs":121,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-baseline","update":{"sessionUpdate":"state_update","state":"running"}}}}
+{"connection":"one","from":"agent","timestampMs":128,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-baseline","update":{"sessionUpdate":"tool_call","status":"in_progress","toolCallId":"sample-tool"}}}}
+{"connection":"one","from":"agent","timestampMs":190,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-baseline","update":{"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"sample-tool"}}}}
+{"connection":"one","from":"agent","timestampMs":255,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-baseline","update":{"sessionUpdate":"agent_message","messageId":"answer","content":[{"type":"text","text":"Example completion."}]}}}}
+{"connection":"one","event":"disconnect","timestampMs":500}
+{"connection":"two","from":"client","timestampMs":900,"message":{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"demo-baseline","replayFrom":{"type":"start"}}}}
+{"connection":"two","from":"agent","timestampMs":930,"message":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"demo-baseline","update":{"sessionUpdate":"replay_complete"}}}}
+{"connection":"two","from":"agent","timestampMs":940,"message":{"jsonrpc":"2.0","id":1,"result":{}}}

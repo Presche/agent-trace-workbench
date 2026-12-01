@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Compare ACP session captures and OpenTelemetry traces locally.">
+  <title>Agent Trace Workbench</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workbench</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Agent Trace <strong>Workbench</strong></span>
+      </a>
+      <span class="local-status"><span aria-hidden="true"></span> Local session</span>
+    </div>
+  </header>
+
+  <main id="main" class="workbench">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Trace comparison</h1>
+        <p>Find which steps changed between two agent runs.</p>
+      </div>
+      <div class="demo-actions" aria-label="Sample comparisons">
+        <span>Try a sample</span>
+        <button type="button" class="button button-quiet" data-demo="acp">ACP session</button>
+        <button type="button" class="button button-quiet" data-demo="otlp">OTLP trace</button>
+      </div>
+    </section>
+
+    <noscript><p class="status status-error">Enable JavaScript to compare traces in the browser.</p></noscript>
+
+    <div class="inputs">
+      <section id="baseline-card" class="input-card baseline-tone" aria-labelledby="baseline-title">
+        <div class="card-header">
+          <span class="track-mark" aria-hidden="true">A</span>
+          <div><h2 id="baseline-title">Baseline</h2><p>Reference run</p></div>
+          <button class="button button-quiet clear" type="button" id="baseline-clear" aria-label="Remove baseline capture" hidden>Remove</button>
+        </div>
+        <label class="drop-zone" id="baseline-zone">
+          <input id="baseline-file" type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
+          <span class="drop-icon" aria-hidden="true">+</span>
+          <span><strong id="baseline-filename">Choose baseline capture</strong><small id="baseline-fileinfo">or drop an ACP JSONL or OTLP JSON file</small></span>
+        </label>
+        <label class="group-field" id="baseline-group-field" hidden>
+          <span>Session or trace</span>
+          <select id="baseline-group"></select>
+        </label>
+      </section>
+      <section id="candidate-card" class="input-card candidate-tone" aria-labelledby="candidate-title">
+        <div class="card-header">
+          <span class="track-mark" aria-hidden="true">B</span>
+          <div><h2 id="candidate-title">Candidate</h2><p>Run under review</p></div>
+          <button class="button button-quiet clear" type="button" id="candidate-clear" aria-label="Remove candidate capture" hidden>Remove</button>
+        </div>
+        <label class="drop-zone" id="candidate-zone">
+          <input id="candidate-file" type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
+          <span class="drop-icon" aria-hidden="true">+</span>
+          <span><strong id="candidate-filename">Choose candidate capture</strong><small id="candidate-fileinfo">or drop an ACP JSONL or OTLP JSON file</small></span>
+        </label>
+        <label class="group-field" id="candidate-group-field" hidden>
+          <span>Session or trace</span>
+          <select id="candidate-group"></select>
+        </label>
+      </section>
+    </div>
+
+    <form id="policy" class="policy" novalidate>
+      <div class="policy-name">
+        <h2>Latency policy</h2>
+        <p>Both thresholds must be exceeded to fail a matched step on latency.</p>
+      </div>
+      <div class="policy-fields">
+        <label for="increase-ms">Time increase <span class="number-field"><input id="increase-ms" type="number" min="0" step="any" value="100" required><span>ms</span></span></label>
+        <label for="increase-pct">Relative increase <span class="number-field"><input id="increase-pct" type="number" min="0" step="any" value="25" required><span>%</span></span></label>
+      </div>
+    </form>
+    <p class="status" id="status" role="status" aria-live="polite">Add two captures of the same format to compare them.</p>
+
+    <section id="diagnostics" class="workspace-section diagnostics" aria-labelledby="diagnostics-title" hidden>
+      <div class="section-heading">
+        <h2 id="diagnostics-title">Capture diagnostics</h2>
+      </div>
+      <ul id="diagnostic-list"></ul>
+    </section>
+
+    <section id="comparison" class="workspace-section" aria-labelledby="comparison-title" hidden>
+      <div class="section-heading">
+        <div class="section-title"><h2 id="comparison-title">Comparison</h2><span id="verdict" class="verdict"></span></div>
+        <button id="download" class="button button-primary" type="button">Download JSON report</button>
+      </div>
+      <dl id="metrics" class="metrics"></dl>
+      <div class="table-toolbar">
+        <label for="change-filter">Show changes
+          <select id="change-filter">
+            <option value="all">All changes</option>
+            <option value="regression">Regressions</option>
+            <option value="changed">Changed</option>
+            <option value="added">Added</option>
+            <option value="removed">Removed</option>
+          </select>
+        </label>
+        <span id="change-count" class="result-count"></span>
+      </div>
+      <div id="change-table" class="table-scroll">
+        <table aria-label="Comparison changes">
+          <thead><tr><th scope="col">Change</th><th scope="col">Step</th><th scope="col">Duration Δ</th><th scope="col">Reason</th></tr></thead>
+          <tbody id="change-rows"></tbody>
+        </table>
+      </div>
+      <p id="change-empty" class="empty-message" hidden></p>
+      <button id="more-changes" class="button button-quiet show-more" type="button" hidden>Show more changes</button>
+    </section>
+
+    <section id="timeline" class="workspace-section" aria-labelledby="timeline-title" hidden>
+      <div class="section-heading">
+        <div class="section-title"><h2 id="timeline-title">Timeline</h2></div>
+        <div class="timeline-filters">
+          <label for="timeline-side">Run
+            <select id="timeline-side"><option value="baseline">Baseline</option><option value="candidate">Candidate</option></select>
+          </label>
+          <label for="step-filter">State
+            <select id="step-filter"><option value="all">All states</option><option value="error">Errors</option><option value="pending">Pending</option><option value="ok">OK</option><option value="event">Events</option></select>
+          </label>
+          <label for="step-query">Find steps
+            <input type="search" id="step-query" placeholder="Label or kind" autocomplete="off">
+          </label>
+        </div>
+      </div>
+      <div class="timeline-body">
+        <div class="timeline-list">
+          <p id="timeline-count" class="result-count"></p>
+          <div id="timeline-table" class="table-scroll">
+            <table aria-label="Trace steps">
+              <thead><tr><th scope="col">Step</th><th scope="col">State</th><th scope="col">Start</th><th scope="col">Duration</th></tr></thead>
+              <tbody id="step-rows"></tbody>
+            </table>
+          </div>
+          <p id="timeline-empty" class="empty-message" hidden></p>
+          <button id="more-steps" class="button button-quiet show-more" type="button" hidden>Show more steps</button>
+        </div>
+        <aside class="inspector" aria-labelledby="inspector-title" tabindex="-1">
+          <h3 id="inspector-title">Step details</h3>
+          <div id="step-details"><p class="muted">Select a step to see its metadata.</p></div>
+        </aside>
+      </div>
+    </section>
+
+    <footer class="workbench-footer">Imported captures stay in this browser tab.</footer>
+  </main>
+</body>
+</html>

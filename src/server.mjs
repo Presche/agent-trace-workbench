@@ -1,0 +1,56 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+
+const assets = new Map([
+  ['/', ['public/index.html', 'text/html']],
+  ['/app.mjs', ['public/app.mjs', 'text/javascript']],
+  ['/styles.css', ['public/styles.css', 'text/css']],
+  ['/src/workbench.mjs', ['src/workbench.mjs', 'text/javascript']],
+  ['/src/acp.mjs', ['src/acp.mjs', 'text/javascript']],
+  ['/src/otlp.mjs', ['src/otlp.mjs', 'text/javascript']],
+  ['/fixtures/acp-baseline.jsonl', ['fixtures/acp-baseline.jsonl', 'application/x-ndjson']],
+  ['/fixtures/acp-candidate.jsonl', ['fixtures/acp-candidate.jsonl', 'application/x-ndjson']],
+  ['/fixtures/otlp-baseline.json', ['fixtures/otlp-baseline.json', 'application/json']],
+  ['/fixtures/otlp-candidate.json', ['fixtures/otlp-candidate.json', 'application/json']],
+]);
+
+export async function startServer(port = 0) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('Port must be an integer from 0 to 65535.');
+  }
+  const root = new URL('../', import.meta.url);
+  const pages = new Map(await Promise.all([...assets].map(async ([route, [path, type]]) =>
+    [route, { body: await readFile(new URL(path, root)), type }])));
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy',
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+      "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    if (req.headers.host !== '127.0.0.1:' + server.address().port) {
+      res.writeHead(403).end('Unexpected Host header.');
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+      return;
+    }
+    const asset = pages.get(req.url?.split('?')[0]);
+    if (!asset) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8',
+      'Content-Length': asset.body.byteLength });
+    res.end(req.method === 'HEAD' ? undefined : asset.body);
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve(server);
+    });
+  });
+}

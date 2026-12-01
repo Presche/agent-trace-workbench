@@ -1,0 +1,480 @@
+import { MAX_INPUT_BYTES, compareTraces, normalizeTrace } from '/src/workbench.mjs';
+
+const element = (id) => document.getElementById(id);
+const sides = ['baseline', 'candidate'];
+const titles = { baseline: 'Baseline', candidate: 'Candidate' };
+const formatLabels = { acp: 'ACP', otlp: 'OTLP' };
+const pageSize = 50;
+const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
+const state = {
+  runs: { baseline: null, candidate: null },
+  revisions: { baseline: 0, candidate: 0 },
+  loadNotes: { baseline: '', candidate: '' },
+  comparison: null,
+  policy: null,
+  selection: null,
+  changeLimit: pageSize,
+  stepLimit: pageSize,
+  demoRequest: null,
+};
+const runControls = Object.fromEntries(sides.map((side) => [side, {
+  card: element(side + '-card'),
+  input: element(side + '-file'),
+  zone: element(side + '-zone'),
+  clear: element(side + '-clear'),
+  filename: element(side + '-filename'),
+  fileinfo: element(side + '-fileinfo'),
+  field: element(side + '-group-field'),
+  select: element(side + '-group'),
+}]));
+
+function node(tag, value, className) {
+  const result = document.createElement(tag);
+  if (value !== null && value !== undefined) result.textContent = value;
+  if (className) result.className = className;
+  return result;
+}
+
+function action(label, listener) {
+  const button = node('button', label, 'text-button');
+  button.type = 'button';
+  button.addEventListener('click', listener);
+  return button;
+}
+
+function time(value, signed = false) {
+  if (!Number.isFinite(value)) return '—';
+  const sign = signed && value > 0 ? '+' : '';
+  const display = value !== 0 && Math.abs(value) < 0.001 ? value.toPrecision(2) : number.format(value);
+  return sign + display + ' ms';
+}
+
+function status(message, error = false) {
+  const line = element('status');
+  line.textContent = message;
+  line.classList.toggle('status-error', error);
+}
+
+function badge(value) {
+  const label = ['ok', 'error', 'pending', 'event', 'warning', 'added', 'removed', 'changed']
+    .includes(value) ? value : 'event';
+  return node('span', label === 'ok' ? 'OK' : label, 'badge badge-' + label);
+}
+
+function selectedGroup(side) {
+  const run = state.runs[side];
+  return run?.trace.groups[run.groupIndex] ?? null;
+}
+
+function renderRun(side) {
+  const run = state.runs[side];
+  const controls = runControls[side];
+  const group = selectedGroup(side);
+  controls.card.classList.toggle('is-loaded', Boolean(run));
+  controls.clear.hidden = !run && !state.loadNotes[side];
+  controls.zone.querySelector('.drop-icon').textContent = run ? '✓' : '+';
+  controls.filename.textContent = run?.name ?? 'Choose ' + side + ' capture';
+  controls.filename.title = run?.name ?? '';
+  controls.fileinfo.textContent = group
+    ? formatLabels[run.trace.format] + ' · ' + number.format(group.steps.length) + ' steps · choose to replace'
+    : 'or drop an ACP JSONL or OTLP JSON file';
+  controls.field.hidden = !run || run.trace.groups.length < 2;
+  controls.select.replaceChildren(...(run?.trace.groups ?? []).map((item, index) => {
+    const option = node('option', item.label + ' · ' + item.steps.length + ' steps');
+    option.value = String(index);
+    return option;
+  }));
+  if (run) controls.select.value = String(run.groupIndex);
+}
+
+function changeSettings() {
+  const milliseconds = element('increase-ms');
+  const percent = element('increase-pct');
+  const fields = [milliseconds, percent];
+  const valid = fields.map((field) => Number.isFinite(field.valueAsNumber) && field.valueAsNumber >= 0);
+  fields.forEach((field, i) => field.setAttribute('aria-invalid', String(!valid[i])));
+  if (!valid.every(Boolean)) return null;
+  return { maxIncreaseMs: milliseconds.valueAsNumber, maxIncreasePercent: percent.valueAsNumber };
+}
+
+function renderDiagnostics() {
+  const values = sides.flatMap((side) => (state.runs[side]?.trace.diagnostics ?? [])
+    .map((entry) => ({ side, entry })));
+  element('diagnostics').hidden = values.length === 0;
+  const rows = values.slice(0, pageSize).map(({ side, entry }) => {
+    const row = node('li');
+    const location = Number.isInteger(entry.line) ? ' · line ' + entry.line : '';
+    row.append(badge(entry.severity), node('strong', titles[side] + location + ' · '),
+      document.createTextNode(entry.message));
+    return row;
+  });
+  if (values.length > pageSize) {
+    rows.push(node('li', number.format(values.length - pageSize) + ' more diagnostics available in the JSON report.'));
+  }
+  element('diagnostic-list').replaceChildren(...rows);
+}
+
+function renderComparison() {
+  const result = state.comparison;
+  element('comparison').hidden = !result;
+  if (!result) return;
+  const verdict = element('verdict');
+  verdict.textContent = result.passed ? 'Policy passed' : 'Policy failed';
+  verdict.className = 'verdict ' + (result.passed ? 'pass' : 'fail');
+  const metrics = [
+    ['Baseline steps', result.counts.baseline],
+    ['Candidate steps', result.counts.candidate],
+    ['Matched', result.counts.matched],
+    ['Changed', result.counts.changed],
+    ['Added', result.counts.added],
+    ['Removed', result.counts.removed],
+    ['Regressions', result.counts.regressions],
+  ].map(([name, value]) => {
+    const metric = node('div', null, 'metric' + (name === 'Regressions' && value ? ' regression' : ''));
+    metric.append(node('dt', name), node('dd', number.format(value)));
+    return metric;
+  });
+  element('metrics').replaceChildren(...metrics);
+  renderChanges();
+}
+
+function renderChanges() {
+  const result = state.comparison;
+  if (!result) return;
+  const filter = element('change-filter').value;
+  const changes = result.changes.filter((change) =>
+    filter === 'all' || (filter === 'regression' ? change.regression : change.change === filter));
+  const visible = changes.slice(0, state.changeLimit);
+  element('change-count').textContent = number.format(visible.length) + ' of ' + number.format(changes.length);
+  element('change-table').hidden = changes.length === 0;
+  element('change-empty').hidden = changes.length !== 0;
+  element('change-empty').textContent = filter === 'all' ? 'The captures have no changes.' : 'No changes match this filter.';
+  element('more-changes').hidden = visible.length === changes.length;
+  const rows = visible.map((change) => {
+    const row = node('tr');
+    const category = node('td');
+    category.append(badge(change.change));
+    const step = node('td');
+    step.append(node('strong', change.label, 'step-label'), node('span', change.path ?? change.kind, 'step-subtitle'));
+    const links = node('div', null, 'step-buttons');
+    for (const side of sides) {
+      if (change[side]) {
+        const button = action('Inspect ' + side, () => selectStep(side, change[side], true));
+        button.setAttribute('aria-label', 'Inspect ' + change.label + ' in ' + side);
+        links.append(button);
+      }
+    }
+    step.append(links);
+    const reasonCell = node('td');
+    if (change.reasons.length > 1) {
+      const reasons = node('ul', null, 'reasons');
+      reasons.append(...change.reasons.map((reason) => node('li', reason)));
+      reasonCell.append(reasons);
+    } else {
+      reasonCell.textContent = change.reasons[0] ?? '—';
+    }
+    row.append(category, step, node('td', time(change.deltaMs, true), 'numeric-cell'), reasonCell);
+    return row;
+  });
+  element('change-rows').replaceChildren(...rows);
+}
+
+function renderInspector(side, group) {
+  const panel = element('step-details');
+  const step = state.selection?.side === side
+    ? group?.steps.find((item) => item.id === state.selection.id) : null;
+  if (!step) {
+    panel.replaceChildren(node('p', 'Select a step to see its metadata.', 'muted'));
+    return;
+  }
+  const parent = group.steps.find((item) => item.id === step.parentId);
+  const values = [
+    ['Run', titles[side]],
+    ['Kind', step.kind],
+    ['State', step.state],
+    ['Start', time(step.startMs)],
+    ['Duration', time(step.durationMs)],
+  ];
+  if (Number.isInteger(step.line)) values.push(['Capture line', step.line]);
+  if (parent) values.push(['Parent step', parent.label]);
+  const metadata = node('dl');
+  for (const [term, value] of values) metadata.append(node('dt', term), node('dd', value));
+  panel.replaceChildren(node('p', step.label, 'step-label'), metadata);
+  if (step.details && Object.keys(step.details).length) {
+    panel.append(node('pre', JSON.stringify(step.details, null, 2)));
+  }
+}
+
+function renderTimeline(keepFocusId = null) {
+  const sideSelect = element('timeline-side');
+  for (const option of sideSelect.options) option.disabled = !state.runs[option.value];
+  if (!state.runs[sideSelect.value]) sideSelect.value = sides.find((side) => state.runs[side]) ?? 'baseline';
+  const side = sideSelect.value;
+  const group = selectedGroup(side);
+  element('timeline').hidden = !group;
+  if (!group) return;
+  const filter = element('step-filter').value;
+  const query = element('step-query').value.trim().toLowerCase();
+  const steps = group.steps.filter((step) =>
+    (filter === 'all' || step.state === filter) &&
+    (!query || step.label.toLowerCase().includes(query) || step.kind.toLowerCase().includes(query)));
+  const visible = steps.slice(0, state.stepLimit);
+  const maxDuration = group.steps.reduce((maximum, step) => Math.max(maximum, step.durationMs ?? 0), 0);
+  element('timeline-count').textContent = number.format(visible.length) + ' of ' + number.format(steps.length) + ' steps';
+  element('timeline-table').hidden = steps.length === 0;
+  element('timeline-empty').hidden = steps.length !== 0;
+  element('timeline-empty').textContent = 'No steps match these filters.';
+  element('more-steps').hidden = visible.length === steps.length;
+  let focusTarget;
+  const rows = visible.map((step) => {
+    const row = node('tr');
+    const label = node('td', null, 'step-label');
+    const button = action(step.label, () => selectStep(side, step));
+    const selected = state.selection?.side === side && state.selection.id === step.id;
+    if (selected) row.classList.add('step-selected');
+    button.setAttribute('aria-pressed', String(selected));
+    if (step.id === keepFocusId) focusTarget = button;
+    label.append(button, node('span', step.kind, 'step-subtitle'));
+    const phase = node('td');
+    phase.append(badge(step.state));
+    const duration = node('td', null, 'numeric-cell duration-cell');
+    if (Number.isFinite(step.durationMs) && maxDuration > 0) {
+      const marker = node('progress');
+      marker.max = maxDuration;
+      marker.value = step.durationMs;
+      marker.setAttribute('aria-hidden', 'true');
+      duration.append(marker);
+    }
+    duration.append(document.createTextNode(time(step.durationMs)));
+    row.append(label, phase, node('td', time(step.startMs), 'numeric-cell'), duration);
+    return row;
+  });
+  element('step-rows').replaceChildren(...rows);
+  renderInspector(side, group);
+  if (focusTarget) focusTarget.focus();
+}
+
+function selectStep(side, step, jump = false) {
+  if (element('timeline-side').value !== side) {
+    element('timeline-side').value = side;
+    state.stepLimit = pageSize;
+  }
+  state.selection = { side, id: step.id };
+  renderTimeline(jump ? null : step.id);
+  if (jump || globalThis.matchMedia('(max-width: 680px)').matches) {
+    document.querySelector('.inspector').focus();
+  }
+}
+
+function refreshAnalysis() {
+  state.comparison = null;
+  state.policy = changeSettings();
+  renderTimeline();
+  renderDiagnostics();
+  if (state.demoRequest) {
+    status('Loading sample captures…');
+  } else if (sides.some((side) => state.loadNotes[side])) {
+    const note = sides.filter((side) => state.loadNotes[side])
+      .map((side) => titles[side] + ' · ' + state.loadNotes[side]).join('  ');
+    status(note, !note.includes('Reading capture…'));
+  } else if (sides.some((side) => !selectedGroup(side))) {
+    status('Add two captures of the same format to compare them.');
+  } else if (state.runs.baseline.trace.format !== state.runs.candidate.trace.format) {
+    status('Choose two ACP captures or two OTLP captures to run a comparison.', true);
+  } else if (!state.policy) {
+    status('Enter a non-negative number for each latency threshold.', true);
+  } else {
+    try {
+      const inputs = sides.map((side) => ({ ...state.runs[side].trace, groups: [selectedGroup(side)] }));
+      state.comparison = compareTraces(...inputs, state.policy);
+      const format = formatLabels[state.comparison.format];
+      status(format + ' comparison ready. Browse the changes or download the report.');
+    } catch (error) {
+      status(error instanceof Error ? error.message : 'Unable to compare these captures.', true);
+    }
+  }
+  renderComparison();
+}
+
+function restartViews() {
+  state.selection = null;
+  state.stepLimit = pageSize;
+  state.changeLimit = pageSize;
+}
+
+function cancelDemo() {
+  if (!state.demoRequest) return;
+  state.demoRequest.abort();
+  state.demoRequest = null;
+  document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = false; });
+}
+
+async function readFile(side, file) {
+  cancelDemo();
+  const revision = ++state.revisions[side];
+  state.runs[side] = null;
+  state.loadNotes[side] = 'Reading capture…';
+  restartViews();
+  renderRun(side);
+  refreshAnalysis();
+  try {
+    if (file.size > MAX_INPUT_BYTES) {
+      throw new Error('Capture exceeds the ' + MAX_INPUT_BYTES / (1024 * 1024) + ' MiB limit.');
+    }
+    const bytes = await file.arrayBuffer();
+    if (revision !== state.revisions[side]) return;
+    let input;
+    try {
+      input = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error('Capture must be valid UTF-8.');
+    }
+    const trace = normalizeTrace(input);
+    if (!trace.groups.length) throw new Error('No sessions or traces found in this capture.');
+    if (revision !== state.revisions[side]) return;
+    state.runs[side] = { name: file.name, trace, groupIndex: 0 };
+    state.loadNotes[side] = '';
+  } catch (error) {
+    if (revision !== state.revisions[side]) return;
+    state.loadNotes[side] = error instanceof Error ? error.message : 'Unable to read the capture.';
+  }
+  renderRun(side);
+  refreshAnalysis();
+}
+
+async function sample(format) {
+  cancelDemo();
+  const controller = new AbortController();
+  state.demoRequest = controller;
+  document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = true; });
+  for (const side of sides) {
+    state.revisions[side] += 1;
+    state.loadNotes[side] = '';
+  }
+  refreshAnalysis();
+  try {
+    const extension = format === 'acp' ? 'jsonl' : 'json';
+    const runs = await Promise.all(sides.map(async (side) => {
+      const name = format + '-' + side + '.' + extension;
+      const response = await fetch('/fixtures/' + name, { signal: controller.signal });
+      if (!response.ok) throw new Error('The sample capture could not be loaded.');
+      const trace = normalizeTrace(await response.text());
+      if (!trace.groups.length) throw new Error('The sample has no sessions or traces.');
+      return { name, trace, groupIndex: 0 };
+    }));
+    if (state.demoRequest !== controller) return;
+    state.runs = { baseline: runs[0], candidate: runs[1] };
+    restartViews();
+    element('timeline-side').value = 'candidate';
+    element('step-filter').value = 'all';
+    element('step-query').value = '';
+    element('change-filter').value = 'all';
+    for (const side of sides) {
+      runControls[side].input.value = '';
+      renderRun(side);
+    }
+  } catch (error) {
+    if (state.demoRequest !== controller) return;
+    state.demoRequest = null;
+    document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = false; });
+    refreshAnalysis();
+    status(error instanceof Error ? error.message : 'Unable to load the sample.', true);
+    return;
+  }
+  state.demoRequest = null;
+  document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = false; });
+  refreshAnalysis();
+}
+
+function downloadReport() {
+  if (!state.comparison) return;
+  const blob = new Blob([JSON.stringify(state.comparison, null, 2) + '\n'], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = node('a');
+  link.href = url;
+  link.download = 'agent-trace-' + state.comparison.format + '-report.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+for (const side of sides) {
+  const controls = runControls[side];
+  controls.input.addEventListener('change', () => {
+    const file = controls.input.files?.[0];
+    controls.input.value = '';
+    if (file) void readFile(side, file);
+  });
+  controls.zone.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    controls.zone.classList.add('is-dragged');
+  });
+  controls.zone.addEventListener('dragleave', (event) => {
+    if (!controls.zone.contains(event.relatedTarget)) controls.zone.classList.remove('is-dragged');
+  });
+  controls.zone.addEventListener('drop', (event) => {
+    event.preventDefault();
+    controls.zone.classList.remove('is-dragged');
+    const file = event.dataTransfer?.files[0];
+    if (file) void readFile(side, file);
+  });
+  controls.clear.addEventListener('click', () => {
+    cancelDemo();
+    state.revisions[side] += 1;
+    state.runs[side] = null;
+    state.loadNotes[side] = '';
+    controls.input.value = '';
+    restartViews();
+    renderRun(side);
+    refreshAnalysis();
+    controls.input.focus();
+  });
+  controls.select.addEventListener('change', () => {
+    state.runs[side].groupIndex = Number(controls.select.value);
+    const group = selectedGroup(side);
+    controls.fileinfo.textContent = formatLabels[state.runs[side].trace.format] +
+      ' · ' + number.format(group.steps.length) + ' steps · choose to replace';
+    restartViews();
+    refreshAnalysis();
+  });
+}
+
+for (const button of document.querySelectorAll('[data-demo]')) {
+  button.addEventListener('click', () => { void sample(button.dataset.demo); });
+}
+function applyPolicy() {
+  state.changeLimit = pageSize;
+  refreshAnalysis();
+}
+element('policy').addEventListener('submit', (event) => {
+  event.preventDefault();
+  applyPolicy();
+});
+element('policy').addEventListener('change', applyPolicy);
+element('change-filter').addEventListener('change', () => {
+  state.changeLimit = pageSize;
+  renderChanges();
+});
+element('more-changes').addEventListener('click', () => {
+  state.changeLimit += pageSize;
+  renderChanges();
+});
+element('timeline-side').addEventListener('change', () => {
+  state.selection = null;
+  state.stepLimit = pageSize;
+  renderTimeline();
+});
+element('step-filter').addEventListener('change', () => {
+  state.stepLimit = pageSize;
+  renderTimeline();
+});
+element('step-query').addEventListener('input', () => {
+  state.stepLimit = pageSize;
+  renderTimeline();
+});
+element('more-steps').addEventListener('click', () => {
+  state.stepLimit += pageSize;
+  renderTimeline();
+});
+element('download').addEventListener('click', downloadReport);

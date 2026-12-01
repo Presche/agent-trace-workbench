@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+import { open } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { compareTraces, DEFAULT_POLICY, MAX_INPUT_BYTES, normalizeTrace, selectGroup } from './workbench.mjs';
+import { startServer } from './server.mjs';
+
+const usage = `Agent Trace Workbench (requires Node.js 22+)
+
+  node src/cli.mjs serve [--port 0]
+  node src/cli.mjs inspect CAPTURE [--group ID] [--json]
+  node src/cli.mjs compare BASELINE CANDIDATE [--baseline-group ID] [--candidate-group ID]
+    [--max-increase-ms 100] [--max-increase-percent 25] [--json]
+
+Exit codes: 0 pass, 1 comparison regressions, 2 input or usage error.`;
+
+async function readCapture(path) {
+  let handle;
+  try {
+    handle = await open(path);
+  } catch {
+    throw new Error('Could not open the capture file.');
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('Capture must be a regular file.');
+    if (info.size > MAX_INPUT_BYTES) throw new Error('Capture exceeds the 10 MiB limit.');
+    const buffer = Buffer.allocUnsafe(MAX_INPUT_BYTES + 1);
+    let used = 0;
+    while (used < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, used, buffer.length - used, used);
+      if (!bytesRead) break;
+      used += bytesRead;
+    }
+    if (used > MAX_INPUT_BYTES) throw new Error('Capture exceeds the 10 MiB limit.');
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, used));
+    } catch {
+      throw new Error('Capture must be valid UTF-8.');
+    }
+    return normalizeTrace(text);
+  } finally {
+    await handle.close();
+  }
+}
+
+function numberOption(value, label, fallback) {
+  if (value === undefined) return fallback;
+  if (value.trim() === '' || !Number.isFinite(Number(value)) || Number(value) < 0) {
+    throw new Error(label + ' must be a finite nonnegative number.');
+  }
+  return Number(value);
+}
+
+function comparisonGroup(trace, id) {
+  if (id !== undefined) return selectGroup(trace, id);
+  if (trace.groups.length === 1) return trace;
+  throw new Error('Capture contains multiple groups. Use inspect to list IDs, then select a group explicitly.');
+}
+
+function printDiagnostics(diagnostics, prefix) {
+  for (const item of diagnostics) {
+    const location = item.line ? ' (line ' + item.line + ')' : '';
+    console.log(prefix + item.severity + ' ' + item.code + location + ': ' + item.message);
+  }
+}
+
+const string = { type: 'string' };
+const json = { type: 'boolean' };
+const help = { type: 'boolean', short: 'h' };
+const commands = {
+  serve: { 'port': string, help },
+  inspect: { 'group': string, json, help },
+  compare: {
+    'baseline-group': string, 'candidate-group': string, 'max-increase-ms': string,
+    'max-increase-percent': string, json, help,
+  },
+};
+
+async function main([command, ...args]) {
+  if (command === undefined || command === '--help' || command === '-h') {
+    console.log(usage);
+    return 0;
+  }
+  if (!Object.hasOwn(commands, command)) throw new Error('Unknown command. Run with --help.');
+  const { values, positionals } = parseArgs({ args, options: commands[command], allowPositionals: true });
+  if (values.help) {
+    console.log(usage);
+    return 0;
+  }
+
+  if (command === 'serve' && positionals.length === 0) {
+    const port = numberOption(values.port, 'Port', 0);
+    const server = await startServer(port);
+    console.log('Open http://127.0.0.1:' + server.address().port + '/');
+    return 0;
+  }
+
+  if (command === 'inspect' && positionals.length === 1) {
+    const trace = await readCapture(positionals[0]);
+    const selected = values.group === undefined ? trace : selectGroup(trace, values.group);
+    if (values.json) {
+      console.log(JSON.stringify(selected, null, 2));
+    } else {
+      console.log(selected.format.toUpperCase() + ' capture');
+      for (const group of selected.groups) {
+        console.log(group.id + '  ' + group.label + '  ' + group.steps.length + ' steps');
+        if (values.group !== undefined) {
+          for (const step of group.steps) console.log('  ' + step.state + '  ' + step.label);
+        }
+      }
+      printDiagnostics(selected.diagnostics, '');
+    }
+    return selected.diagnostics.some(item => item.severity === 'error') ? 2 : 0;
+  }
+
+  if (command === 'compare' && positionals.length === 2) {
+    const [baseline, candidate] = await Promise.all(positionals.map(readCapture));
+    const report = compareTraces(comparisonGroup(baseline, values['baseline-group']),
+      comparisonGroup(candidate, values['candidate-group']), {
+        maxIncreaseMs: numberOption(values['max-increase-ms'], 'Millisecond limit', DEFAULT_POLICY.maxIncreaseMs),
+        maxIncreasePercent: numberOption(values['max-increase-percent'], 'Percentage limit', DEFAULT_POLICY.maxIncreasePercent),
+      });
+    if (values.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      const { counts } = report;
+      console.log((report.passed ? 'PASS' : 'FAIL') + '  ' + counts.regressions + ' regressions, ' +
+        counts.changed + ' changed, ' + counts.added + ' added, ' + counts.removed + ' removed');
+      for (const change of report.changes) {
+        console.log((change.regression ? '! ' : '  ') + change.path + ' — ' + change.reasons.join('; '));
+      }
+      printDiagnostics(report.diagnostics.baseline, 'Baseline ');
+      printDiagnostics(report.diagnostics.candidate, 'Candidate ');
+    }
+    if (Object.values(report.diagnostics).some(items => items.some(item => item.severity === 'error'))) return 2;
+    return report.passed ? 0 : 1;
+  }
+  throw new Error('Incorrect number of arguments. Run with --help.');
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  const userMessage = error.code?.startsWith('ERR_PARSE_ARGS')
+    ? 'Invalid command options. Run with --help.'
+    : error.code ? 'Could not complete the operation (' + error.code + ').' : error.message;
+  console.error(userMessage);
+  process.exitCode = 2;
+}

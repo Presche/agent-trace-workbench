@@ -1,0 +1,50 @@
+{
+  "resourceSpans": [{
+    "resource": {
+      "attributes": [{"key": "service.name", "value": {"stringValue": "catalog-agent"}}]
+    },
+    "scopeSpans": [{
+      "scope": {"name": "example.instrumentation"},
+      "spans": [{
+        "traceId": "63be11aaa3174494b733d9668a10ade1",
+        "spanId": "3100000000000001",
+        "name": "invoke_workflow catalog-agent",
+        "kind": 1,
+        "startTimeUnixNano": "1795996800000000000",
+        "endTimeUnixNano": "1795996800320000000",
+        "status": {"code": 1},
+        "attributes": [
+          {"key": "gen_ai.operation.name", "value": {"stringValue": "invoke_workflow"}},
+          {"key": "gen_ai.usage.cache_creation.input_tokens", "value": {"intValue": "16"}}
+        ]
+      }, {
+        "traceId": "63be11aaa3174494b733d9668a10ade1",
+        "spanId": "3100000000000002",
+        "parentSpanId": "3100000000000001",
+        "name": "chat sample-model",
+        "kind": 3,
+        "startTimeUnixNano": "1795996800020000000",
+        "endTimeUnixNano": "1795996800140000000",
+        "status": {"code": 1},
+        "attributes": [
+          {"key": "gen_ai.operation.name", "value": {"stringValue": "chat"}},
+          {"key": "gen_ai.usage.input_tokens", "value": {"intValue": "64"}},
+          {"key": "gen_ai.usage.output_tokens", "value": {"intValue": "24"}},
+          {"key": "gen_ai.usage.cache_creation.input_tokens", "value": {"intValue": "16"}}
+        ]
+      }, {
+        "traceId": "63be11aaa3174494b733d9668a10ade1",
+        "spanId": "3100000000000003",
+        "parentSpanId": "3100000000000001",
+        "name": "execute_tool lookup_catalog",
+        "kind": 1,
+        "startTimeUnixNano": "1795996800170000000",
+        "endTimeUnixNano": "1795996800220000000",
+        "status": {"code": 1},
+        "attributes": [
+          {"key": "gen_ai.operation.name", "value": {"stringValue": "execute_tool"}}
+        ]
+      }]
+    }]
+  }]
+}

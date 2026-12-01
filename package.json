@@ -1,0 +1,13 @@
+{
+  "name": "agent-trace-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first ACP and OTLP trace regression workbench",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/cli.mjs serve",
+    "test": "node --test"
+  }
+}
