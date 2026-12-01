@@ -1,4 +1,4 @@
-import { MAX_INPUT_BYTES, compareTraces, normalizeTrace } from '/src/workbench.mjs';
+import { compareTraces, normalizeTrace } from '/src/workbench.mjs';
 import { formatHandoff, summarizeRun } from '/src/review.mjs';
 
 const element = (id) => document.getElementById(id);
@@ -9,7 +9,7 @@ const pageSize = 50;
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const state = {
   runs: { baseline: null, candidate: null },
-  revisions: { baseline: 0, candidate: 0 },
+  imports: { baseline: null, candidate: null },
   loadNotes: { baseline: '', candidate: '' },
   comparison: null,
   policy: null,
@@ -27,6 +27,9 @@ const runControls = Object.fromEntries(sides.map((side) => [side, {
   fileinfo: element(side + '-fileinfo'),
   field: element(side + '-group-field'),
   select: element(side + '-group'),
+  progress: element(side + '-progress'),
+  progressBar: element(side + '-progress-bar'),
+  progressPercent: element(side + '-progress-percent'),
 }]));
 
 function node(tag, value, className) {
@@ -67,18 +70,33 @@ function selectedGroup(side) {
   return run?.trace.groups[run.groupIndex] ?? null;
 }
 
+function renderImportProgress(side) {
+  const job = state.imports[side];
+  const controls = runControls[side];
+  controls.progress.hidden = !job;
+  if (job) {
+    const percent = job.size > 0 ? Math.min(100, Math.floor(job.bytesRead / job.size * 100)) : 0;
+    controls.progressBar.value = percent;
+    controls.progressPercent.textContent = percent + '%';
+  }
+}
+
 function renderRun(side) {
   const run = state.runs[side];
+  const job = state.imports[side];
   const controls = runControls[side];
   const group = selectedGroup(side);
   controls.card.classList.toggle('is-loaded', Boolean(run));
-  controls.clear.hidden = !run && !state.loadNotes[side];
+  controls.clear.hidden = !run && !job && !state.loadNotes[side];
+  controls.clear.textContent = job ? 'Cancel import' : 'Remove';
+  controls.clear.setAttribute('aria-label', job ? 'Cancel ' + side + ' import' : 'Remove ' + side + ' capture');
   controls.zone.querySelector('.drop-icon').textContent = run ? '✓' : '+';
-  controls.filename.textContent = run?.name ?? (side === 'baseline' ? 'Choose a run file' : 'Choose a second run');
-  controls.filename.title = run?.name ?? '';
+  const filename = run?.name ?? job?.name;
+  controls.filename.textContent = filename ?? (side === 'baseline' ? 'Choose a run file' : 'Choose a second run');
+  controls.filename.title = filename ?? '';
   controls.fileinfo.textContent = group
     ? formatLabels[run.trace.format] + ' · ' + number.format(group.steps.length) + ' steps · choose to replace'
-    : 'Drop a Codex, ACP, or OTLP file';
+    : job ? 'Choose another file to replace this import' : 'Drop a Codex, ACP, or OTLP file';
   controls.field.hidden = !run || run.trace.groups.length < 2;
   controls.select.replaceChildren(...(run?.trace.groups ?? []).map((item, index) => {
     const option = node('option', item.label + ' · ' + item.steps.length + ' steps');
@@ -86,6 +104,7 @@ function renderRun(side) {
     return option;
   }));
   if (run) controls.select.value = String(run.groupIndex);
+  renderImportProgress(side);
 }
 
 function renderRunReview() {
@@ -334,7 +353,9 @@ function refreshAnalysis() {
   } else if (sides.some((side) => state.loadNotes[side])) {
     const note = sides.filter((side) => state.loadNotes[side])
       .map((side) => titles[side] + ' · ' + state.loadNotes[side]).join('  ');
-    status(note, !note.includes('Reading capture…'));
+    status(note, true);
+  } else if (sides.some((side) => state.imports[side])) {
+    status('Reading selected files locally…');
   } else if (!both) {
     const hasRun = sides.some((side) => selectedGroup(side));
     status(hasRun ? 'Add a second run of the same format to compare.' : 'Choose a run file or try the Codex session sample.');
@@ -368,34 +389,53 @@ function cancelDemo() {
   document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = false; });
 }
 
-async function readFile(side, file) {
-  cancelDemo();
-  const revision = ++state.revisions[side];
-  state.runs[side] = null;
-  state.loadNotes[side] = 'Reading capture…';
-  restartViews();
+function cancelImport(side) {
+  const job = state.imports[side];
+  if (!job) return;
+  state.imports[side] = null;
+  job.worker.terminate();
+}
+
+function completeImport(side, job, { trace, message }) {
+  // Clearing, replacing, or selecting a demo invalidates an in-flight job.
+  if (state.imports[side] !== job) return;
+  cancelImport(side);
+  if (trace?.groups.length) {
+    state.runs[side] = { name: job.name, trace, groupIndex: 0 };
+  } else {
+    state.loadNotes[side] = message ?? 'No sessions or traces found in this capture.';
+  }
   renderRun(side);
   refreshAnalysis();
+}
+
+function readFile(side, file) {
+  cancelDemo();
+  cancelImport(side);
+  state.runs[side] = null;
+  state.loadNotes[side] = '';
+  restartViews();
   try {
-    if (file.size > MAX_INPUT_BYTES) {
-      throw new Error('Capture exceeds the ' + MAX_INPUT_BYTES / (1024 * 1024) + ' MiB limit.');
-    }
-    const bytes = await file.arrayBuffer();
-    if (revision !== state.revisions[side]) return;
-    let input;
-    try {
-      input = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch {
-      throw new Error('Capture must be valid UTF-8.');
-    }
-    const trace = normalizeTrace(input);
-    if (!trace.groups.length) throw new Error('No sessions or traces found in this capture.');
-    if (revision !== state.revisions[side]) return;
-    state.runs[side] = { name: file.name, trace, groupIndex: 0 };
-    state.loadNotes[side] = '';
-  } catch (error) {
-    if (revision !== state.revisions[side]) return;
-    state.loadNotes[side] = error instanceof Error ? error.message : 'Unable to read the capture.';
+    const worker = new Worker('/capture-worker.mjs', { type: 'module' });
+    const job = { worker, name: file.name, size: file.size, bytesRead: 0 };
+    state.imports[side] = job;
+    worker.onmessage = ({ data }) => {
+      if (state.imports[side] !== job) return;
+      if (data.type === 'progress') {
+        job.bytesRead = data.bytesRead;
+        renderImportProgress(side);
+      } else {
+        completeImport(side, job, data);
+      }
+    };
+    worker.onerror = event => {
+      event.preventDefault();
+      completeImport(side, job, { message: 'Unable to run the local file reader.' });
+    };
+    worker.postMessage(file);
+  } catch {
+    cancelImport(side);
+    state.loadNotes[side] = 'Unable to start the local file reader.';
   }
   renderRun(side);
   refreshAnalysis();
@@ -407,8 +447,9 @@ async function sample(format) {
   state.demoRequest = controller;
   document.querySelectorAll('[data-demo]').forEach((button) => { button.disabled = true; });
   for (const side of sides) {
-    state.revisions[side] += 1;
+    cancelImport(side);
     state.loadNotes[side] = '';
+    renderRun(side);
   }
   refreshAnalysis();
   try {
@@ -486,7 +527,7 @@ for (const side of sides) {
   });
   controls.clear.addEventListener('click', () => {
     cancelDemo();
-    state.revisions[side] += 1;
+    cancelImport(side);
     state.runs[side] = null;
     state.loadNotes[side] = '';
     controls.input.value = '';

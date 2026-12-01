@@ -1,7 +1,8 @@
 ﻿// Wire sources in openai/codex: rust-v0.100.0 core/src/tools/handlers/unified_exec.rs
 // and tools/mod.rs, rust-v0.116.0 core/src/rollout/policy.rs (extended recordings),
 // and rust-v0.172.0 codex-rs/{history,rollout/src/policy.rs,protocol/src/{items.rs,protocol.rs}}.
-const LIMIT = 40_000;
+const MAX_HISTORY_LINES = 200_000;
+const MAX_HISTORY_STEPS = 40_000;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const key = value => typeof value === 'string' && value.length ? value : null;
 const natural = value => Number.isSafeInteger(value) && value >= 0;
@@ -71,21 +72,20 @@ function setOutcome(step, status, code, success) {
   else step.state = 'event';
 }
 
-export function parseCodexHistory(text) {
-  const lines = text.replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/, LIMIT + 1);
-  if (lines.length > LIMIT) throw new Error('Codex histories may contain up to 40,000 lines.');
+export function createCodexHistoryReader(leadingBlankLines = 0) {
   const steps = [], diagnostics = [];
   const group = { id: 'session-1', label: 'Session 1', steps };
   const turns = new Map();
   const processes = new Map();
-  let current, headerLine = 0, mode, row, time, origin = Infinity;
+  let current, headerLine = 0, mode, row = leadingBlankLines, time, origin = Infinity;
+  let invalidLine = 0, finishedTrace;
 
   function warn(code, message, line = row, severity = 'warning') {
     diagnostics.push({ code: 'history_' + code, message, line, severity });
   }
 
   function create(kind, state, parentId = null, startMs = time) {
-    if (steps.length >= LIMIT) throw new Error('Codex histories may produce up to 40,000 steps.');
+    if (steps.length >= MAX_HISTORY_STEPS) throw new Error('Codex histories may produce up to 40,000 steps.');
     const step = { id: 's' + (steps.length + 1), parentId, kind: kind === 'input' ? 'message' : kind,
       label: labels.get(kind), state, startMs, durationMs: null, line: row, details: {} };
     steps.push(step);
@@ -127,7 +127,7 @@ export function parseCodexHistory(text) {
       }
       const typed = turn.typed.get(id);
       const step = processes.get(processId) ?? (typed?.kind === kind ? typed : create(kind, 'pending', turn.step.id));
-      turn.calls.set(id, { step, name: p.name, processId, type: p.type, received: false });
+      turn.calls.set(id, { step, name: kind === 'command' ? p.name : null, processId, type: p.type, received: false });
       return;
     }
     const call = turn.calls.get(id);
@@ -217,12 +217,18 @@ export function parseCodexHistory(text) {
     }
   }
 
-  for (const [i, raw] of lines.entries()) {
-    if (!raw.trim()) continue;
-    row = i + 1;
+  function push(raw) {
+    if (finishedTrace) throw new Error('This Codex history reader has already finished.');
+    row++;
+    if (row === 1 && raw.startsWith('\uFEFF')) raw = raw.slice(1);
+    if (row > MAX_HISTORY_LINES) throw new Error('Codex histories may contain up to 200,000 lines.');
+    if (!raw.trim()) return;
+    if (invalidLine) throw new Error('Invalid Codex history record on line ' + invalidLine + '.');
     const record = jsonOrNull(raw);
-    if (!record && headerLine && row === lines.length) {
-      warn('truncated', 'The final history row contains incomplete or invalid JSON.'); break;
+    if (!record && headerLine) {
+      // Only EOF can distinguish a truncated tail from corruption in the middle.
+      invalidLine = row;
+      return;
     }
     if (!object(record) || !object(record.payload) || typeof record.type !== 'string') {
       throw new Error('Invalid Codex history record on line ' + row + '.');
@@ -244,13 +250,34 @@ export function parseCodexHistory(text) {
       legacyResponse(p);
     }
   }
-  if (!headerLine) throw new Error('The capture contains no Codex session metadata.');
-  for (const step of steps) {
-    if (step.state === 'pending') warn('incomplete_' + (step.kind === 'turn' ? 'turn' : 'item'),
-      'No terminal outcome was captured for this ' + (step.kind === 'turn' ? 'turn.' : 'action.'), step.line);
-    if (step.startMs !== null) origin = Math.min(origin, step.startMs);
+  function finishHistory() {
+    if (finishedTrace) return finishedTrace;
+    if (!headerLine) throw new Error('The capture contains no Codex session metadata.');
+    if (invalidLine) warn('truncated', 'The final history row contains incomplete or invalid JSON.', invalidLine);
+    for (const step of steps) {
+      if (step.state === 'pending') warn('incomplete_' + (step.kind === 'turn' ? 'turn' : 'item'),
+        'No terminal outcome was captured for this ' + (step.kind === 'turn' ? 'turn.' : 'action.'), step.line);
+      if (step.startMs !== null) origin = Math.min(origin, step.startMs);
+    }
+    for (const step of steps) if (step.startMs !== null) step.startMs -= origin;
+    if (!steps.length) warn('empty', 'This session contains no recognized turn or action.', headerLine);
+    current = undefined;
+    turns.clear();
+    processes.clear();
+    finishedTrace = { format: 'codex-history', groups: [group], diagnostics };
+    return finishedTrace;
   }
-  for (const step of steps) if (step.startMs !== null) step.startMs -= origin;
-  if (!steps.length) warn('empty', 'This session contains no recognized turn or action.', headerLine);
-  return { format: 'codex-history', groups: [group], diagnostics };
+
+  return { push, finish: finishHistory };
+}
+
+export function parseCodexHistory(text) {
+  const reader = createCodexHistoryReader();
+  let start = 0;
+  for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
+    reader.push(text.slice(start, end));
+    start = end + 1;
+  }
+  if (start < text.length) reader.push(text.slice(start));
+  return reader.finish();
 }

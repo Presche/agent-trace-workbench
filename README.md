@@ -43,6 +43,8 @@ Set `--max-increase-ms` and `--max-increase-percent` to change the default laten
 
 Open a `rollout-*.jsonl` file from a dated folder under `~/.codex/sessions`. On a default Windows install, enter `%USERPROFILE%\.codex\sessions` in File Explorer. The file picker reads the file you select. You can review an existing session without sending a new prompt.
 
+The browser imports the file in a background worker and shows progress. Use **Cancel import** or select another file to stop reading. The CLI uses the same streaming parser for session files.
+
 The importer recognizes recorded turn transitions and known command outcomes. A recorded aborted turn is shown as stopped. If there is no observed terminal event, the overview shows an incomplete capture. A truncated last JSON record can be reviewed up to the last valid line. Comparisons require a complete last record. Standard rollouts can omit approval requests, so the overview leaves their status unknown. Synthetic tests cover legacy and paginated records. See the [Codex rollout recorder](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/recorder.rs) and [persistence policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/policy.rs).
 
 ### Codex CLI JSONL
@@ -100,7 +102,7 @@ The gate fails on missing baseline steps, new failed or unanswered steps, a matc
 
 The comparison report and handoff use generated identifiers or fixed labels, observed outcomes, and selected numeric fields. Comparison reports include relative times when available and source lines for ACP and Codex. Raw prompts, commands, tool arguments and output, trace IDs, paths, arbitrary span names, and arbitrary attribute values are excluded. Local file names can be displayed in the browser. Original capture files retain whatever data the recorder collected.
 
-Input limit is 10 MiB per capture. ACP supports up to 40,000 rows and 40,000 normalized steps. OTLP supports up to 20,000 spans.
+Codex interactive history files can be up to 64 MiB, with up to 200,000 physical lines and 40,000 normalized steps. The other capture formats remain limited to 10 MiB. ACP supports up to 40,000 rows and 40,000 normalized steps. OTLP supports up to 20,000 spans.
 
 ## Reproduce upstream ACP verification
 

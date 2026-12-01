@@ -157,6 +157,9 @@ progress { width: 42px; height: 5px; display: inline-block; vertical-align: .11e
 progress::-webkit-progress-bar { border-radius: 3px; background: #30403a; }
 progress::-webkit-progress-value { border-radius: 3px; background: #80bd9b; }
 progress::-moz-progress-bar { border-radius: 3px; background: #80bd9b; }
+.import-progress { display: grid; grid-template-columns: max-content minmax(20px, 1fr) 3ch; align-items: center; gap: 10px; margin-top: 10px; }
+.import-progress progress { width: 100%; height: 7px; margin: 0; }
+.import-progress span { color: var(--muted); font: .72rem var(--mono); text-align: right; }
 .inspector { border-left: 1px solid var(--border); padding: 12px .94rem; background: var(--muted-surface); min-width: 0; scroll-margin-top: 1rem; }
 .inspector h3 { font-size: .91rem; margin-bottom: 9px; }
 .inspector .step-label { font-size: .85rem; font-weight: 600; margin-bottom: 9px; }

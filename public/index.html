@@ -54,6 +54,11 @@
           <span>Session or trace</span>
           <select id="baseline-group"></select>
         </label>
+        <div class="import-progress" id="baseline-progress" hidden>
+          <label for="baseline-progress-bar">Importing baseline</label>
+          <progress id="baseline-progress-bar" value="0" max="100"></progress>
+          <span id="baseline-progress-percent" aria-hidden="true"></span>
+        </div>
       </section>
       <section id="candidate-card" class="input-card candidate-tone" aria-labelledby="candidate-title">
         <div class="card-header">
@@ -70,6 +75,11 @@
           <span>Session or trace</span>
           <select id="candidate-group"></select>
         </label>
+        <div class="import-progress" id="candidate-progress" hidden>
+          <label for="candidate-progress-bar">Importing candidate</label>
+          <progress id="candidate-progress-bar" value="0" max="100"></progress>
+          <span id="candidate-progress-percent" aria-hidden="true"></span>
+        </div>
       </section>
     </div>
 

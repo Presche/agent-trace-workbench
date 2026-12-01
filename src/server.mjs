@@ -4,11 +4,13 @@ import { readFile } from 'node:fs/promises';
 const assets = new Map([
   ['/', ['public/index.html', 'text/html']],
   ['/app.mjs', ['public/app.mjs', 'text/javascript']],
+  ['/capture-worker.mjs', ['public/capture-worker.mjs', 'text/javascript']],
   ['/styles.css', ['public/styles.css', 'text/css']],
   ['/src/workbench.mjs', ['src/workbench.mjs', 'text/javascript']],
   ['/src/acp.mjs', ['src/acp.mjs', 'text/javascript']],
   ['/src/codex.mjs', ['src/codex.mjs', 'text/javascript']],
   ['/src/codex-history.mjs', ['src/codex-history.mjs', 'text/javascript']],
+  ['/src/capture-reader.mjs', ['src/capture-reader.mjs', 'text/javascript']],
   ['/src/otlp.mjs', ['src/otlp.mjs', 'text/javascript']],
   ['/src/review.mjs', ['src/review.mjs', 'text/javascript']],
   ['/fixtures/codex-baseline.jsonl', ['fixtures/codex-baseline.jsonl', 'application/x-ndjson']],
@@ -32,7 +34,7 @@ export async function startServer(port = 0) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
+      "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; " +
       "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     if (req.headers.host !== '127.0.0.1:' + server.address().port) {
       res.writeHead(403).end('Unexpected Host header.');

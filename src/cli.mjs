@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { compareTraces, DEFAULT_POLICY, MAX_INPUT_BYTES, normalizeTrace, selectGroup } from './workbench.mjs';
-import { readHistoryGitAnchor } from './codex-history.mjs';
+import { readHistoryAnchorStream, readTraceStream } from './capture-reader.mjs';
+import { compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
 import { locateWorktrees } from './git-location.mjs';
 import { formatHandoff, summarizeRun } from './review.mjs';
 import { startServer } from './server.mjs';
@@ -19,39 +19,23 @@ const usage = `Agent Trace Workbench (requires Node.js 22+)
 
 Exit codes: 0 success, 1 comparison regressions or no matching checkout, 2 input or usage error.`;
 
-async function readCaptureText(path) {
+async function readCapture(path, read = readTraceStream) {
   let handle;
   try {
     handle = await open(path);
   } catch {
     throw new Error('Could not open the capture file.');
   }
+  let stream;
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw new Error('Capture must be a regular file.');
-    if (info.size > MAX_INPUT_BYTES) throw new Error('Capture exceeds the 10 MiB limit.');
-    const buffer = Buffer.allocUnsafe(MAX_INPUT_BYTES + 1);
-    let used = 0;
-    while (used < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, used, buffer.length - used, used);
-      if (!bytesRead) break;
-      used += bytesRead;
-    }
-    if (used > MAX_INPUT_BYTES) throw new Error('Capture exceeds the 10 MiB limit.');
-    let text;
-    try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, used));
-    } catch {
-      throw new Error('Capture must be valid UTF-8.');
-    }
-    return text;
+    stream = handle.createReadStream({ autoClose: false });
+    return await read(stream, { size: info.size });
   } finally {
+    stream?.destroy();
     await handle.close();
   }
-}
-
-async function readCapture(path) {
-  return normalizeTrace(await readCaptureText(path));
 }
 
 function numberOption(value, label, fallback) {
@@ -139,7 +123,7 @@ async function main([command, ...args]) {
     if (!values.repo?.trim() || positionals.length !== (explicit ? 0 : 1)) {
       throw new Error('Select a Git repository with --repo and supply a session file or --commit.');
     }
-    const commit = explicit ? values.commit : readHistoryGitAnchor(await readCaptureText(positionals[0])).commit;
+    const commit = explicit ? values.commit : (await readCapture(positionals[0], readHistoryAnchorStream)).commit;
     if (!commit) throw new Error('No starting commit was recorded. Supply a full commit ID with --commit.');
     const located = await locateWorktrees(values.repo, commit);
     const { checkouts } = located;
@@ -159,7 +143,7 @@ async function main([command, ...args]) {
   }
 
   if (command === 'compare' && positionals.length === 2) {
-    const [baseline, candidate] = await Promise.all(positionals.map(readCapture));
+    const [baseline, candidate] = await Promise.all(positionals.map(path => readCapture(path)));
     const report = compareTraces(comparisonGroup(baseline, values['baseline-group']),
       comparisonGroup(candidate, values['candidate-group']), {
         maxIncreaseMs: numberOption(values['max-increase-ms'], 'Millisecond limit', DEFAULT_POLICY.maxIncreaseMs),

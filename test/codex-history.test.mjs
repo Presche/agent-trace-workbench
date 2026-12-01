@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { parseCodexHistory, readHistoryGitAnchor } from '../src/codex-history.mjs';
+import { createCodexHistoryReader, parseCodexHistory, readHistoryGitAnchor } from '../src/codex-history.mjs';
 
 const fixture = name => readFileSync(new URL('../fixtures/history-' + name + '.jsonl', import.meta.url), 'utf8');
 const row = (type, payload, timestamp = '2026-01-01T00:00:00Z') => ({ timestamp, type, payload });
@@ -130,7 +130,35 @@ test('truncation preserves recoverable rows and never includes raw malformed tex
   ]);
   assert.doesNotMatch(JSON.stringify(trace), /private/);
   assert.throws(() => parseCodexHistory(data([header()]) + '\n{private\n' + JSON.stringify(ended)), /line 2\./);
-  assert.throws(() => parseCodexHistory(Array(40001).fill('{}').join('\n')), /40,000/);
+});
+
+test('incremental rows preserve recovered steps and distinguish trailing blanks from a later record', () => {
+  const rows = ['\uFEFF', JSON.stringify(header()), JSON.stringify(started), '{private', '  ', ''];
+  const reader = createCodexHistoryReader();
+  for (const line of rows) reader.push(line);
+  const expected = parseCodexHistory(rows.join('\r\n'));
+  assert.deepEqual(reader.finish(), expected);
+  assert.deepEqual(reader.finish(), expected);
+  assert.throws(() => reader.push(JSON.stringify(ended)), /already finished/);
+  const middle = createCodexHistoryReader();
+  for (const line of rows) middle.push(line);
+  assert.throws(() => middle.push(JSON.stringify(ended)), /^Error: Invalid Codex history record on line 4\.$/);
+});
+
+test('history readers accept 200,000 physical lines and cap normalized steps at 40,000', () => {
+  const reader = createCodexHistoryReader();
+  reader.push(JSON.stringify(header()));
+  for (let i = 1; i < 200_000; i++) reader.push('');
+  assert.equal(reader.finish().diagnostics[0].code, 'history_empty');
+  const oneTooMany = '\n'.repeat(200_000) + JSON.stringify(header());
+  assert.throws(() => parseCodexHistory(oneTooMany), /200,000 lines/);
+
+  const actions = createCodexHistoryReader();
+  actions.push(JSON.stringify(header()));
+  actions.push(JSON.stringify(started));
+  const message = JSON.stringify(ev('agent_message'));
+  for (let i = 1; i < 40_000; i++) actions.push(message);
+  assert.throws(() => actions.push(message), /40,000 steps/);
 });
 
 test('a terminal marker for an earlier turn cannot close a different current turn', () => {
