@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:; base-uri 'none'; form-action 'none'">
+  <title>Screenshot compare · Preview Handoff</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f8f8f4;
+      --ink: #1d2923;
+      --subtle: #506157;
+      --line: #cbd2c9;
+      --forest: #244f40;
+      --focus: #115d9a;
+      --sans: "Instrument Sans", "Segoe UI", Arial, sans-serif;
+      --mono: "IBM Plex Mono", Consolas, monospace;
+      font: 100%/1.5 var(--sans);
+      background: var(--paper);
+      color: var(--ink);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    .masthead { background: var(--forest); color: white; }
+    .bar, main { width: min(calc(100% - 3rem), 72rem); margin-inline: auto; }
+    .bar { min-height: 3rem; display: flex; align-items: center; gap: .7rem; font-weight: 650; }
+    .mark { width: 1.25rem; height: 1rem; border: 1px solid #b8e5c3; position: relative; }
+    .mark::after { content: ""; position: absolute; width: .8rem; height: .55rem; background: #b8e5c3; bottom: -.22rem; right: -.22rem; }
+    main { padding-block: clamp(1.75rem, 5vw, 3.5rem); }
+    h1, h2, p, figure { margin: 0; }
+    h1 { font-size: clamp(2.15rem, 5vw, 4rem); line-height: 1.08; font-weight: 650; letter-spacing: -.055em; }
+    .intro p { color: var(--subtle); margin-top: .65rem; }
+    .inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1.8rem 1rem; }
+    .panel, .result { border: 1px solid var(--line); border-radius: .8rem; background: #fff; }
+    .panel { position: relative; padding: 1rem; min-width: 0; }
+    h2 { font-size: 1.02rem; font-weight: 650; }
+    .panel h2 { margin-bottom: .7rem; }
+    .file-input {
+      position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0;
+    }
+    .drop {
+      display: grid; position: relative; isolation: isolate; overflow: hidden; place-items: center;
+      min-height: 13rem; aspect-ratio: 16/9; border: 1.5px dashed #859b8b; border-radius: .5rem;
+      background-color: #f1f5ee;
+      background-image: radial-gradient(#cdd7cb .85px, transparent .85px); background-size: .8rem .8rem;
+      cursor: pointer; text-align: center;
+    }
+    .drop:hover, .drop.is-dragged, .drop.dragover, .drop[data-dragging="true"] { background-color: #e5efe4; border-color: var(--forest); }
+    .file-input:focus-visible + .drop, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .choose, button {
+      font: 650 .88rem var(--sans); color: var(--forest); border-radius: .4rem; border: 1px solid #a0b5a5;
+      background: white; padding: .58rem .85rem;
+    }
+    .choose { position: relative; z-index: 1; }
+    .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .drop:has(img:not([hidden])) { border-style: solid; }
+    .drop:has(img:not([hidden])) .choose { align-self: end; justify-self: end; margin: .55rem; padding: .38rem .6rem; }
+    #status { margin-block: .85rem 1.3rem; color: var(--subtle); overflow-wrap: anywhere; }
+    .result { padding: 1.1rem; }
+    .result-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .7rem; }
+    .result h2 { font-size: 1.35rem; }
+    button { background: var(--forest); border-color: var(--forest); color: white; cursor: pointer; }
+    button:hover { background: #173c30; }
+    #metrics, #bounds { font: .88rem/1.6 var(--mono); overflow-wrap: anywhere; }
+    #metrics { margin-top: .7rem; }
+    #bounds { color: var(--subtle); }
+    #diff { display: block; width: auto; max-width: 100%; height: auto; margin: 1rem auto 0; border: 1px solid var(--line); }
+    @media (max-width: 42rem) {
+      .bar, main { width: calc(100% - 2rem); }
+      .inputs { grid-template-columns: 1fr; gap: .75rem; margin-top: 1.25rem; }
+      .drop { min-height: 8rem; }
+    }
+    @media (forced-colors: active) {
+      .file-input:focus-visible + .drop { outline: 3px solid Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead"><div class="bar"><span class="mark" aria-hidden="true"></span>Preview Handoff</div></header>
+  <main>
+    <header class="intro">
+      <h1>Screenshot compare</h1>
+      <p>Choose or drop two PNG screenshots of the same dimensions. Your browser compares them locally.</p>
+    </header>
+    <form class="inputs" aria-label="Screenshots to compare">
+      <section class="panel" aria-labelledby="before-title">
+        <h2 id="before-title">Before</h2>
+        <input class="file-input" id="before-file" type="file" accept="image/png,.png" aria-label="Choose before image">
+        <label id="before-drop" class="drop" for="before-file">
+          <img id="before-image" alt="Before screenshot" hidden>
+          <span class="choose">Choose before image</span>
+        </label>
+      </section>
+      <section class="panel" aria-labelledby="after-title">
+        <h2 id="after-title">After</h2>
+        <input class="file-input" id="after-file" type="file" accept="image/png,.png" aria-label="Choose after image">
+        <label id="after-drop" class="drop" for="after-file">
+          <img id="after-image" alt="After screenshot" hidden>
+          <span class="choose">Choose after image</span>
+        </label>
+      </section>
+    </form>
+    <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <section id="visual" class="result" aria-labelledby="visual-title" hidden>
+      <div class="result-head">
+        <h2 id="visual-title">Screenshot changes</h2>
+        <button id="download" type="button" hidden>Download overlay PNG</button>
+      </div>
+      <p id="metrics"></p>
+      <p id="bounds"></p>
+      <canvas id="diff" aria-label="Screenshot with changed pixels highlighted"></canvas>
+    </section>
+  </main>
+  <script>(function startImageReview(compareRgb) {
+  const element = id => document.getElementById(id);
+  const names = { before: 'Before', after: 'After' };
+  const state = { before: null, after: null };
+  const status = element('status');
+  const visual = element('visual');
+  const diff = element('diff');
+  const download = element('download');
+  const metrics = element('metrics');
+  const bounds = element('bounds');
+  const count = new Intl.NumberFormat('en-US');
+  const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 8 });
+  let revision = 0;
+
+  function resetResult() {
+    revision++;
+    visual.hidden = true;
+    diff.hidden = true;
+    download.hidden = true;
+    download.disabled = true;
+    metrics.textContent = '';
+    bounds.textContent = '';
+    diff.width = diff.height = 0;
+  }
+
+  function refresh() {
+    const { before, after } = state;
+    const issues = Object.keys(state).filter(side => state[side]?.error);
+    if (issues.length) {
+      status.textContent = issues.map(side => names[side] + ' image: ' + state[side].error).join(' ');
+      return;
+    }
+    const loading = Object.keys(state).find(side => state[side] && !state[side].rgb);
+    if (loading) {
+      status.textContent = 'Reading the ' + loading + ' image…';
+      return;
+    }
+    if (!before || !after) {
+      const selected = before ?? after;
+      status.textContent = selected ? selected.name + ' is ready. Choose the ' + (before ? 'after' : 'before') + ' image.' : '';
+      return;
+    }
+    if (before.width !== after.width || before.height !== after.height) {
+      status.textContent = 'Image dimensions differ. Before is ' + before.width + ' × ' + before.height +
+        ' px and after is ' + after.width + ' × ' + after.height + ' px. Choose images of the same size.';
+      return;
+    }
+    const result = compareRgb(before.rgb, after.rgb, before.width, before.height);
+    if (!result) throw new Error('Could not compare the selected images.');
+    const { changedPixels, totalPixels, overlayRgb } = result;
+    metrics.textContent = count.format(changedPixels) + ' of ' + count.format(totalPixels) +
+      ' pixels changed (' + percent.format(changedPixels / totalPixels) + ').';
+    visual.hidden = false;
+    if (!changedPixels) {
+      status.textContent = 'The screenshots are identical.';
+      return;
+    }
+    const box = result.bounds;
+    bounds.textContent = 'Changed region: x ' + box.x + ', y ' + box.y + ' · ' + box.width + ' × ' + box.height + ' px';
+    diff.width = before.width;
+    diff.height = before.height;
+    const context = diff.getContext('2d', { alpha: false });
+    const overlay = context.createImageData(before.width, before.height);
+    for (let src = 0, dst = 0; src < overlayRgb.length; src += 3, dst += 4) {
+      overlay.data[dst] = overlayRgb[src];
+      overlay.data[dst + 1] = overlayRgb[src + 1];
+      overlay.data[dst + 2] = overlayRgb[src + 2];
+      overlay.data[dst + 3] = 255;
+    }
+    context.putImageData(overlay, 0, 0);
+    diff.hidden = false;
+    download.hidden = false;
+    download.disabled = false;
+    status.textContent = 'Compared ' + before.name + ' and ' + after.name + '.';
+  }
+
+  async function dimensions(file) {
+    if (file.size > 24 * 1024 * 1024) throw new Error('Choose a PNG no larger than 24 MiB.');
+    const bytes = await file.slice(0, 33).arrayBuffer();
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+    const header = new DataView(bytes);
+    if (bytes.byteLength !== 33 || !signature.every((value, index) => header.getUint8(index) === value) ||
+        header.getUint32(8) !== 13 || header.getUint32(12) !== 0x49484452) {
+      throw new Error('Choose a valid PNG screenshot.');
+    }
+    const width = header.getUint32(16), height = header.getUint32(20);
+    if (!width || !height || width * height > 4_000_000) throw new Error('Choose a PNG with nonzero dimensions and at most 4 million pixels.');
+    return { width, height };
+  }
+
+  async function load(side, files) {
+    const image = element(side + '-image');
+    const previous = state[side];
+    const record = {};
+    state[side] = record;
+    resetResult();
+    image.hidden = true;
+    image.removeAttribute('src');
+    if (previous?.url) URL.revokeObjectURL(previous.url);
+    refresh();
+    try {
+      if (files.length !== 1) throw new Error('Choose one PNG screenshot.');
+      const file = files[0];
+      const { width, height } = await dimensions(file);
+      if (state[side] !== record) return;
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      let pixels;
+      try {
+        if (state[side] !== record) return;
+        if (bitmap.width !== width || bitmap.height !== height) throw new Error('PNG dimensions could not be verified.');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, width, height);
+        context.drawImage(bitmap, 0, 0);
+        pixels = context.getImageData(0, 0, width, height).data;
+      } finally {
+        bitmap.close();
+      }
+      // Display the exact composited frame used by the comparison, including for animated PNGs.
+      const preview = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (state[side] !== record) return;
+      if (!preview) throw new Error('Could not prepare the PNG preview.');
+      const rgb = new Uint8Array(width * height * 3);
+      for (let src = 0, dst = 0; src < pixels.length; src += 4, dst += 3) {
+        rgb[dst] = pixels[src];
+        rgb[dst + 1] = pixels[src + 1];
+        rgb[dst + 2] = pixels[src + 2];
+      }
+      Object.assign(record, { width, height, rgb, name: file.name, url: URL.createObjectURL(preview) });
+      image.src = record.url;
+      image.alt = names[side] + ' screenshot, ' + file.name;
+      image.hidden = false;
+      refresh();
+    } catch (error) {
+      if (state[side] !== record) return;
+      record.error = error.name === 'Error' ? error.message : 'Could not decode this PNG screenshot.';
+      resetResult();
+      refresh();
+    }
+  }
+
+  for (const side of Object.keys(state)) {
+    const input = element(side + '-file');
+    const drop = element(side + '-drop');
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files);
+      input.value = '';
+      if (files.length) void load(side, files);
+    });
+    drop.addEventListener('dragover', event => {
+      event.preventDefault();
+      drop.classList.add('is-dragged');
+    });
+    drop.addEventListener('dragleave', event => {
+      if (!drop.contains(event.relatedTarget)) drop.classList.remove('is-dragged');
+    });
+    drop.addEventListener('drop', event => {
+      event.preventDefault();
+      drop.classList.remove('is-dragged');
+      void load(side, Array.from(event.dataTransfer.files));
+    });
+  }
+
+  download.addEventListener('click', async () => {
+    if (download.disabled) return;
+    const version = revision;
+    download.disabled = true;
+    try {
+      const blob = await new Promise(resolve => diff.toBlob(resolve, 'image/png'));
+      if (version !== revision) return;
+      if (!blob) throw new Error();
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      link.download = 'screenshot-difference.png';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      if (version === revision) status.textContent = 'Could not export the difference PNG. Try downloading again.';
+    } finally {
+      if (version === revision) download.disabled = false;
+    }
+  });
+  resetResult();
+})(function compareRgb(before, after, width, height) {
+  const totalPixels = width * height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || totalPixels > 4_000_000) return null;
+  if (!(before instanceof Uint8Array) || !(after instanceof Uint8Array)) return null;
+  if (before.length !== totalPixels * 3 || after.length !== before.length) return null;
+
+  const overlayRgb = new Uint8Array(before.length);
+  let changedPixels = 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 3;
+      const r = after[i], g = after[i + 1], b = after[i + 2];
+      if (before[i] === r && before[i + 1] === g && before[i + 2] === b) {
+        const gray = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        overlayRgb[i] = gray;
+        overlayRgb[i + 1] = gray;
+        overlayRgb[i + 2] = gray;
+      } else {
+        overlayRgb[i] = 214;
+        overlayRgb[i + 1] = 0;
+        overlayRgb[i + 2] = 102;
+        changedPixels++;
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  const bounds = changedPixels ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
+  return { changedPixels, totalPixels, bounds, overlayRgb };
+});</script>
+</body>
+</html>

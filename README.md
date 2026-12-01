@@ -8,6 +8,7 @@ See where an agent run failed and what finished before you pick it back up. Open
 - The browser reads captures locally. The server binds to loopback and serves the application and demo fixtures.
 
 To review the web app an agent built, [Preview Handoff](experiments/preview-handoff/) compares two static builds in a local browser and exports one offline report with screenshots and highlighted changes.
+Already have before and after PNGs? Download and open the [offline screenshot comparer](experiments/preview-handoff/image-review.html?raw=1) to see which pixels changed.
 
 ## Run the workbench
 

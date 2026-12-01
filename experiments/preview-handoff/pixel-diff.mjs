@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync } from 'node:zlib';
+import { compareRgb } from './pixel-core.mjs';
 
 const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const maxPixels = 4_000_000;
@@ -124,7 +125,13 @@ function chunk(type, data) {
   return out;
 }
 
-function encodeOverlay(width, height, rows) {
+function encodeOverlay(width, height, rgb) {
+  const stride = width * 3;
+  const rows = Buffer.alloc((stride + 1) * height);
+  const pixels = Buffer.from(rgb.buffer, rgb.byteOffset, rgb.byteLength);
+  for (let y = 0; y < height; y++) {
+    pixels.copy(rows, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  }
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -142,29 +149,6 @@ export function compareScreenshots(baselinePng, candidatePng) {
   if (!before || !after) return null;
 
   const { width, height } = candidate;
-  const rows = Buffer.alloc((1 + width * 3) * height);
-  let changedPixels = 0;
-  let minX = width, minY = height, maxX = -1, maxY = -1;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 3;
-      const dest = i + y + 1;
-      const r = after[i], g = after[i + 1], b = after[i + 2];
-      if (before[i] === r && before[i + 1] === g && before[i + 2] === b) {
-        const gray = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
-        rows.fill(gray, dest, dest + 3);
-      } else {
-        rows[dest] = 214;
-        rows[dest + 1] = 0;
-        rows[dest + 2] = 102;
-        changedPixels++;
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y);
-      }
-    }
-  }
-  const bounds = changedPixels ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
-  return { width, height, changedPixels, totalPixels: width * height, bounds, overlay: encodeOverlay(width, height, rows) };
+  const { changedPixels, totalPixels, bounds, overlayRgb } = compareRgb(before, after, width, height);
+  return { width, height, changedPixels, totalPixels, bounds, overlay: encodeOverlay(width, height, overlayRgb) };
 }

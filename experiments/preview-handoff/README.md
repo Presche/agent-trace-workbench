@@ -2,6 +2,12 @@
 
 Review a web app change in one offline HTML file. Preview Handoff opens the same page in two static builds, checks the expected text and highlights the pixels that changed. Each screenshot carries its build fingerprint. The person reading the report only needs a browser.
 
+### Compare screenshots you already have
+
+Download [the standalone screenshot comparison page](image-review.html?raw=1) and open it in your browser. Select or drop a before PNG and an after PNG of the same dimensions. The page shows the originals and the number and location of changed pixels. Use **Download overlay PNG** to share the highlighted area. All image processing happens locally.
+
+The browser tool and the build checker share their RGB comparison code. After changing the client or template, rebuild the standalone page with `node experiments/preview-handoff/build-image-review.mjs`.
+
 ### Try a regression
 
 The example checkout once showed an order ready for review. After a change, it displays an empty cart. Run this command from the repository root using Node.js 22 or newer and an installed Edge, Chrome or Chromium browser.
