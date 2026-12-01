@@ -2,6 +2,46 @@
 
 Snapshot date is December 1, 2026, Asia/Shanghai. Repository totals are same-day baselines from GitHub. Approximate totals retain GitHub's displayed precision. Last maintenance refers to a visible push, commit or release. Same-window historical Stars were unavailable unless stated otherwise.
 
+## December 1 follow-up
+
+The tables below record exact GitHub REST totals as a new baseline. Creation dates and last pushes are in UTC. Comparable 7-day and 30-day deltas are unknown for this snapshot. The separately dated T3 Code observation below remains useful as historical context.
+
+### Selected experiment — offline application preview handoff
+
+[Vibe Kanban 0.1.47](https://github.com/BloopAI/vibe-kanban/releases/tag/v0.1.47.1795936102), released November 29, removed its connection to the hosted review and relay services following their shutdown and kept its local preview. A [Dyad Windows user report](https://github.com/dyad-sh/dyad/issues/5068) illustrates a case where it was hard to verify an existing project's work because the preview timed out. These are concrete workflow failures. Demand for an offline handoff is unmeasured.
+
+| Repository | Relationship | Stars | Created | Last push |
+| --- | --- | ---: | --- | --- |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | Direct. Local browser previews and change review | 28,876 | 2025-06-14 | 2026-12-01 |
+| [Dyad](https://github.com/dyad-sh/dyad) | Direct. Local AI app editing and version preview | 22,499 | 2025-04-11 | 2026-12-01 |
+| [Daytona](https://github.com/daytonaio/daytona) | Adjacent. Hosts isolated agent build environments | 71,223 | 2024-02-06 | 2026-07-24 |
+| [Playwright](https://github.com/microsoft/playwright) | Adjacent. Verifies browser behavior and captures artifacts | 101,497 | 2019-11-15 | 2026-12-01 |
+
+[Preview Handoff](experiments/preview-handoff/) tests a single workflow. Run a check on a trusted local static build and share one offline report with the result, screenshot and build fingerprint. Next evidence is whether another developer can reproduce the result with the report and the same build. Expand to paired before/after reviews or interactive checks only when that test reveals a need.
+
+### Maintained — recover rewrites after a checkout disappears
+
+[T3 Code's November 27 nightly](https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261127.5345) addressed rewind and worktree problems. [T3 Code #19124](https://github.com/pingdotgg/t3code/issues/19124) describes resuming after a worktree is merged and removed. Workbench 0.5.0 adds bounded patch matching after cherry-pick or squash while keeping the Git ancestry result.
+
+| Repository | Relationship | Stars | Created | Last push |
+| --- | --- | ---: | --- | --- |
+| [T3 Code](https://github.com/pingdotgg/t3code) | Direct. Manages agent threads and worktrees | 85,865 | 2026-02-08 | 2026-12-01 |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | Direct. Workspaces and Git change review | 28,876 | 2025-06-14 | 2026-12-01 |
+| [workmux](https://github.com/raine/workmux) | Direct. Manages parallel worktrees with tmux | 3,105 | 2025-11-04 | 2026-11-30 |
+| [cmux](https://github.com/manaflow-ai/cmux) | Adjacent. Terminal for parallel coding agents | 29,047 | 2026-01-28 | 2026-12-01 |
+
+### Deferred — search prior decisions across agent sessions
+
+[Agent Sessions 7.0.1](https://github.com/jazzyalex/agent-sessions/releases/tag/v7.0.1) restored missing OpenCode assistant replies and tool output on November 25. [RelayHistory SDK 0.65.0](https://github.com/AgentWorkforce/relayhistory/releases/tag/sdk-ts-v0.65.0) added repository identity and native session relationships. [T3 Code's built-in search](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md) jumps to messages and omits archived threads. Recovering an exact decision from archived mixed-provider threads is a narrower problem, and Agent Bridge already reads native T3 history. Test recall against both tools before building.
+
+| Repository | Relationship | Stars | Created | Last push |
+| --- | --- | ---: | --- | --- |
+| [CASS](https://github.com/Dicklesworthstone/coding_agent_session_search) | Direct. Cross-provider search | 1,242 | 2025-11-21 | 2026-12-01 |
+| [Agent Sessions](https://github.com/jazzyalex/agent-sessions) | Direct. macOS session search and review | 959 | 2025-09-19 | 2026-11-25 |
+| [RelayHistory](https://github.com/AgentWorkforce/relayhistory) | Direct. Session search and handoff | 16 | 2026-03-08 | 2026-12-01 |
+| [Agent Bridge](https://github.com/rennerdo30/agent-bridge) | Direct. Native T3 history and provider linking | 6 | 2026-09-27 | 2026-11-17 |
+| [T3 Code](https://github.com/pingdotgg/t3code) | Adjacent. Multi-agent workspace with native search | 85,865 | 2026-02-08 | 2026-12-01 |
+
 ## User workflow check — recover after an interruption
 
 [T3 Code's November 27 nightly](https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261127.5345) addressed lost history after retrying a rewind and runs stranded during worktree preparation. A [user report](https://github.com/pingdotgg/t3code/issues/19124) describes being unable to resume after a worktree was merged and removed. [CodexMonitor #612](https://github.com/Dimillian/CodexMonitor/issues/612) describes a run appearing stuck when approval was out of view. These reports support starting with a single-run overview. The current importer can show recorded failures and incomplete captures. An incomplete capture alone does not locate a missing approval.
