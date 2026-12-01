@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Review a collection of local Codex, ACP and OpenTelemetry captures.">
+  <meta name="description" content="Review local Codex, ACP and OpenTelemetry captures and T3 Code thread snapshots.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Run collection · Agent Trace Workbench</title>
   <link rel="stylesheet" href="/styles.css">
@@ -28,10 +28,11 @@
       <label class="drop-zone" id="drop">
         <input id="files" type="file" multiple accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
         <span class="drop-icon" aria-hidden="true">+</span>
-        <span><strong>Choose or drop run files</strong><small>Up to 32 local Codex, ACP or OTLP captures in JSON or JSONL</small></span>
+        <span><strong>Choose or drop run files</strong><small>Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
       </label>
       <div class="import-actions">
         <button class="button button-quiet" type="button" id="sample">Try a sample collection</button>
+        <button class="button button-quiet" type="button" id="t3-sample">Try a T3 Code snapshot</button>
         <button class="button button-quiet" type="button" id="cancel" hidden>Cancel import</button>
       </div>
     </section>

@@ -7,9 +7,37 @@ const OUTCOMES = {
   finishedWithIssues: 'Finished with failed steps',
   finished: 'Run finished',
   observed: 'Steps captured',
+  snapshot: 'Thread state recorded',
+  snapshotRequests: 'Pending requests at export',
+  snapshotWaiting: 'Thread was waiting at export',
+  snapshotError: 'Failure or error reported at export',
+  snapshotStopped: 'Thread was interrupted, cancelled or rolled back',
 };
 
-const FORMATS = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OpenTelemetry' };
+const FORMATS = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OpenTelemetry',
+  't3-snapshot': 'T3 Code thread snapshot' };
+
+function snapshotOutcome(snapshot, diagnostics) {
+  if (diagnostics.some(item => item.severity === 'error')) return 'invalid';
+  if (snapshot.hasError || snapshot.status === 'failed') return 'snapshotError';
+  if (snapshot.pendingRequestCount > 0) return 'snapshotRequests';
+  if (['interrupted', 'cancelled', 'rolled_back'].includes(snapshot.status)) return 'snapshotStopped';
+  if (snapshot.status === 'waiting') return 'snapshotWaiting';
+  return 'snapshot';
+}
+
+export function snapshotFacts(summary) {
+  if (summary.format !== 't3-snapshot') return [];
+  const { status, runCount, itemCount, pendingRequestCount, hasError } = summary.snapshot;
+  const count = value => Number.isSafeInteger(value) ? String(value) : 'Unknown';
+  return [
+    ['Thread state at export', status ?? 'Unknown'],
+    ['Runs in thread', count(runCount)],
+    ['Items in thread', count(itemCount)],
+    ['Pending requests', count(pendingRequestCount)],
+    ['Error reported', hasError == null ? 'Unknown' : hasError ? 'Yes' : 'No'],
+  ];
+}
 
 function evidence(step) {
   if (!step) return null;
@@ -21,6 +49,13 @@ function evidence(step) {
 
 export function summarizeRun(format, group, diagnostics = []) {
   const counts = { steps: group.steps.length, successful: 0, failed: 0, pending: 0 };
+  if (format === 't3-snapshot') {
+    const { status, runCount, itemCount, pendingRequestCount, hasError } = group.snapshot;
+    const snapshot = { status, runCount, itemCount, pendingRequestCount, hasError };
+    const outcome = snapshotOutcome(snapshot, diagnostics);
+    return { format, group: group.label, outcome, outcomeLabel: OUTCOMES[outcome], snapshot,
+      counts, firstFailure: null, lastSuccess: null, usage: {} };
+  }
   const turns = [];
   const codex = format === 'codex' || format === 'codex-history';
   let firstFailure, lastSuccess;
@@ -80,6 +115,12 @@ function describeEvidence(step) {
 
 export function formatHandoff(summary) {
   const { format, group, outcomeLabel, counts, firstFailure, lastSuccess, usage } = summary;
+  if (format === 't3-snapshot') {
+    const lines = ['# T3 Code thread snapshot', '', '- Review: ' + outcomeLabel];
+    for (const [label, value] of snapshotFacts(summary)) lines.push('- ' + label + ': ' + value);
+    lines.push('', 'This snapshot records thread-level facts at export. Open the original thread for its current state and step history.');
+    return lines.join('\n') + '\n';
+  }
   const lines = [
     '# Agent run handoff',
     '',

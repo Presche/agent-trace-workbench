@@ -1,10 +1,10 @@
 import { compareTraces, normalizeTrace } from '/src/workbench.mjs';
-import { formatHandoff, summarizeRun } from '/src/review.mjs';
+import { formatHandoff, snapshotFacts, summarizeRun } from '/src/review.mjs';
 
 const element = (id) => document.getElementById(id);
 const sides = ['baseline', 'candidate'];
 const titles = { baseline: 'Baseline', candidate: 'Candidate' };
-const formatLabels = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OTLP' };
+const formatLabels = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OTLP', 't3-snapshot': 'T3 Code snapshot' };
 const pageSize = 50;
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const state = {
@@ -94,12 +94,13 @@ function renderRun(side) {
   const filename = run?.name ?? job?.name;
   controls.filename.textContent = filename ?? (side === 'baseline' ? 'Choose a run file' : 'Choose a second run');
   controls.filename.title = filename ?? '';
+  const snapshot = run?.trace.format === 't3-snapshot';
   controls.fileinfo.textContent = group
-    ? formatLabels[run.trace.format] + ' · ' + number.format(group.steps.length) + ' steps · choose to replace'
-    : job ? 'Choose another file to replace this import' : 'Drop a Codex, ACP, or OTLP file';
+    ? formatLabels[run.trace.format] + (snapshot ? '' : ' · ' + number.format(group.steps.length) + ' steps') + ' · choose to replace'
+    : job ? 'Choose another file to replace this import' : 'Drop a Codex, ACP, OTLP or T3 Code file';
   controls.field.hidden = !run || run.trace.groups.length < 2;
   controls.select.replaceChildren(...(run?.trace.groups ?? []).map((item, index) => {
-    const option = node('option', item.label + ' · ' + item.steps.length + ' steps');
+    const option = node('option', snapshot ? item.label : item.label + ' · ' + item.steps.length + ' steps');
     option.value = String(index);
     return option;
   }));
@@ -119,6 +120,15 @@ function renderRunReview() {
     const heading = node('div', null, 'review-heading');
     const name = titles[side] + ' · ' + formatLabels[trace.format] + ' · ' + group.label;
     heading.append(node('h3', name), node('span', summary.outcomeLabel, 'review-outcome ' + summary.outcome));
+    const handoff = action('Download handoff', () => downloadFile(formatHandoff(summary),
+      'text/markdown', 'agent-run-handoff.md'));
+    handoff.setAttribute('aria-label', 'Download handoff for ' + titles[side].toLowerCase());
+    if (trace.format === 't3-snapshot') {
+      const list = node('dl', null, 'review-evidence snapshot-facts');
+      for (const [label, value] of snapshotFacts(summary)) list.append(node('dt', label), node('dd', value));
+      card.append(heading, list, handoff);
+      return card;
+    }
     const counts = node('p', [
       number.format(summary.counts.successful) + ' successful',
       number.format(summary.counts.failed) + ' failed',
@@ -142,9 +152,6 @@ function renderRunReview() {
       list.append(node('dt', 'Last reported usage'), node('dd',
         number.format(summary.usage.inputTokens) + ' input · ' + number.format(summary.usage.outputTokens) + ' output tokens'));
     }
-    const handoff = action('Download handoff', () => downloadFile(formatHandoff(summary),
-      'text/markdown', 'agent-run-handoff.md'));
-    handoff.setAttribute('aria-label', 'Download handoff for ' + titles[side].toLowerCase());
     card.append(heading, counts);
     if (list.children.length) card.append(list);
     card.append(handoff);
@@ -306,12 +313,13 @@ function filteredSteps(group, side) {
 
 function renderTimeline(keepFocusId = null) {
   const sideSelect = element('timeline-side');
-  for (const option of sideSelect.options) option.disabled = !state.runs[option.value];
-  if (!state.runs[sideSelect.value]) sideSelect.value = sides.find((side) => state.runs[side]) ?? 'baseline';
+  const historical = sides.filter(side => selectedGroup(side) && state.runs[side].trace.format !== 't3-snapshot');
+  for (const option of sideSelect.options) option.disabled = !historical.includes(option.value);
+  element('timeline').hidden = !historical.length;
+  if (!historical.length) return;
+  if (!historical.includes(sideSelect.value)) sideSelect.value = historical[0];
   const side = sideSelect.value;
   const group = selectedGroup(side);
-  element('timeline').hidden = !group;
-  if (!group) return;
   const format = state.runs[side].trace.format;
   const cli = format === 'codex';
   const lineBased = cli || format === 'codex-history';
@@ -385,7 +393,8 @@ function refreshAnalysis() {
   renderDiagnostics();
   const both = sides.every((side) => selectedGroup(side));
   const sameFormat = both && state.runs.baseline.trace.format === state.runs.candidate.trace.format;
-  element('policy').hidden = !sameFormat;
+  const hasSnapshot = sides.some(side => state.runs[side]?.trace.format === 't3-snapshot');
+  element('policy').hidden = !sameFormat || hasSnapshot;
   if (state.demoRequest) {
     status('Loading sample captures…');
   } else if (sides.some((side) => state.loadNotes[side])) {
@@ -394,6 +403,8 @@ function refreshAnalysis() {
     status(note, true);
   } else if (sides.some((side) => state.imports[side])) {
     status('Reading selected files locally…');
+  } else if (hasSnapshot) {
+    status('T3 Code snapshots record a thread at export time. Step timelines and run comparisons require event captures.');
   } else if (!both) {
     const hasRun = sides.some((side) => selectedGroup(side));
     status(hasRun ? 'Add a second run of the same format to compare.' : 'Choose a run file or try the Codex session sample.');
@@ -492,9 +503,10 @@ async function sample(format) {
   refreshAnalysis();
   try {
     const extension = format === 'otlp' ? 'json' : 'jsonl';
-    const fixtureSides = format === 'codex' || format === 'codex-history' ? ['candidate'] : sides;
-    const runs = await Promise.all(fixtureSides.map(async (side) => {
-      const name = format + '-' + side + '.' + extension;
+    const fixtureSides = format === 'acp' || format === 'otlp' ? sides : ['candidate'];
+    const names = format === 't3-snapshot' ? ['t3-thread-snapshot.json']
+      : fixtureSides.map(side => format + '-' + side + '.' + extension);
+    const runs = await Promise.all(names.map(async (name) => {
       const response = await fetch('/fixtures/' + name, { signal: controller.signal });
       if (!response.ok) throw new Error('The sample capture could not be loaded.');
       const trace = normalizeTrace(await response.text());
@@ -576,9 +588,7 @@ for (const side of sides) {
   });
   controls.select.addEventListener('change', () => {
     state.runs[side].groupIndex = Number(controls.select.value);
-    const group = selectedGroup(side);
-    controls.fileinfo.textContent = formatLabels[state.runs[side].trace.format] +
-      ' · ' + number.format(group.steps.length) + ' steps · choose to replace';
+    renderRun(side);
     restartViews();
     refreshAnalysis();
   });

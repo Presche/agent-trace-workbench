@@ -99,6 +99,59 @@ async function createSameNameCaptures(scratch, baseline, canary) {
   return paths;
 }
 
+async function checkSnapshot({ browser, call, click, evaluate, waitForPage, selectFiles, scratch, healthy, origin }) {
+  const canary = 'snapshot-private-canary';
+  const snapshot = JSON.parse(await readFile(new URL('../fixtures/t3-thread-snapshot.json', import.meta.url), 'utf8'));
+  Object.assign(snapshot.thread, {
+    threadId: canary + '-id', title: canary + '-title', worktreePath: '/users/' + canary + '/project',
+  });
+  snapshot.messages = [{ role: 'user', runId: null, text: canary + '-message' }];
+  const file = join(scratch, 'snapshot.json');
+  const downloads = join(scratch, 'snapshot-downloads');
+  await writeFile(file, JSON.stringify(snapshot));
+  await mkdir(downloads);
+  await browser.call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+  const facts = () => evaluate('Object.fromEntries([...document.querySelectorAll(".snapshot-facts dt")].map(n => [n.textContent,n.nextElementSibling.textContent]))');
+  const checkFacts = async () => {
+    const values = await facts();
+    assert.equal(values['Thread state at export'], 'waiting');
+    assert.equal(values['Pending requests'], '1');
+  };
+  await selectFiles([healthy, file]);
+  await waitForPage('document.querySelector("#rows").innerText.includes("snapshot.json") && document.querySelector("#count-runs").textContent === "2"', 'T3 snapshot alongside a Codex session');
+  const row = '[...document.querySelectorAll("#rows details")].find(r => r.querySelector("summary").textContent.includes("snapshot.json"))';
+  await evaluate(row + '.querySelector("summary").click()');
+  await waitForPage('!!document.querySelector("#rows details[open] .snapshot-facts")', 'snapshot details');
+  await checkFacts();
+  assert.equal(await evaluate(row + '.querySelector(".inspect-steps") === null'), true);
+  assert.ok(!(await evaluate('document.querySelector("#rows").innerText')).includes(canary));
+  await evaluate(row + '.querySelector(".download-handoff").click()');
+  const handoff = await until(async () => {
+    const name = (await readdir(downloads)).find(n => n.endsWith('.md'));
+    return name && await readFile(join(downloads, name), 'utf8');
+  }, 'T3 snapshot handoff');
+  assert.match(handoff, /Pending requests: 1/);
+  assert.match(handoff, /Thread state at export: waiting/);
+  assert.doesNotMatch(handoff, /First observed failure|Last successful step/);
+  assert.ok(!handoff.includes(canary));
+  await click('#export-report');
+  const html = await until(async () => {
+    const text = await readFile(join(downloads, 'run-collection.html'), 'utf8').catch(() => '');
+    return text.includes('</html>') && text;
+  }, 'HTML report containing both formats');
+  assert.match(html, /snapshot\.json/);
+  assert.match(html, /waiting/);
+  assert.match(html, /normal\.jsonl/);
+  assert.ok(!html.includes(canary));
+
+  await call('Page.navigate', { url: origin + '/' });
+  await waitForPage('document.readyState === "complete" && !!document.querySelector("[data-demo=t3-snapshot]")', 'single-run T3 sample');
+  await click('[data-demo=t3-snapshot]');
+  await waitForPage('!!document.querySelector("#run-review .snapshot-facts")', 'single-run snapshot facts');
+  await checkFacts();
+  assert.ok(await evaluate('document.querySelector("#timeline").hidden && document.querySelector("#comparison").hidden'));
+}
+
 test('multi-file review filters, downloads handoffs and inspects the exact selected run', {
   skip: !process.env.PREVIEW_BROWSER, timeout: 90_000,
 }, async t => {
@@ -257,6 +310,14 @@ test('multi-file review filters, downloads handoffs and inspects the exact selec
     assert.equal(hasBody, false);
     assert.ok(samplePaths.has(path), 'Local capture import requested unexpected URL ' + path);
     assert.ok(!path.includes('?') && !path.includes(canary));
+  }
+  const beforeSnapshot = serverRequests.length;
+  await checkSnapshot({ browser, call, click, evaluate, waitForPage, selectFiles, scratch, healthy, origin });
+  assert.deepEqual(errors, []);
+  for (const request of serverRequests.slice(beforeSnapshot)) {
+    assert.equal(request.method, 'GET');
+    assert.equal(request.hasBody, false);
+    assert.ok(!request.path.includes('?') && !request.path.includes('snapshot-private-canary'));
   }
   for (const [method, url] of requests.filter(([, url]) => /^(?:https?|wss?):/.test(url))) {
     assert.deepEqual([method, new URL(url).origin], ['GET', origin]);

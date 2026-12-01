@@ -63,6 +63,22 @@ Set `--max-increase-ms` and `--max-increase-percent` to change the default laten
 
 ## Input formats
 
+### T3 Code thread snapshot
+
+From the project containing your T3 thread, replace `THREAD_ID` with its ID. Capture the state you want to review:
+
+```sh
+t3 thread show THREAD_ID --messages 0 --json > t3-thread.json
+node src/cli.mjs review t3-thread.json
+node src/cli.mjs inbox t3-thread.json fixtures/history-candidate.jsonl --html team-handoff.html
+```
+
+Use a shell that redirects output as UTF-8. With Windows PowerShell 5.1, use `t3 thread show THREAD_ID --messages 0 --json | Out-File -Encoding utf8 t3-thread.json`.
+
+Open the JSON in the Workbench or include it alongside other captures in the run inbox. A snapshot records the thread's status and its reported counts at export time. For example, a waiting thread with one pending request tells a teammate where an answer may be needed. T3's `--messages 0` omits message bodies from the export. The original JSON can still include thread identifiers, a title and error text. The Workbench handoff retains only the reviewed status, counts and whether the export reported an error.
+
+Use a Codex, ACP or OTLP capture to inspect individual steps. A T3 state snapshot has no step-by-step execution history. The adapter follows the [official T3 Code CLI at the December 1 nightly revision](https://github.com/pingdotgg/t3code/blob/eca5cb0c0f51c33faeb75d7fc7115729a7f20e28/apps/server/src/cli/thread.ts#L1123-L1162).
+
 ### Codex interactive history
 
 Open a `rollout-*.jsonl` file from a dated folder under `~/.codex/sessions`. On a default Windows install, enter `%USERPROFILE%\.codex\sessions` in File Explorer. The file picker reads the file you select. You can review an existing session without sending a new prompt.

@@ -3,8 +3,8 @@ import { summarizeRun } from './review.mjs';
 export const MAX_COLLECTION_FILES = 32;
 export const MAX_COLLECTION_GROUPS = 20_000;
 const limitMessage = 'Select up to 32 capture files.';
-const formats = new Set(['codex', 'codex-history', 'acp', 'otlp']);
-const ordinaryOutcomes = new Set(['finished', 'observed']);
+const formats = new Set(['codex', 'codex-history', 'acp', 'otlp', 't3-snapshot']);
+const ordinaryOutcomes = new Set(['finished', 'observed', 'snapshot']);
 
 function displayName(name, index) {
   const leaf = typeof name === 'string' ? name.split(/[\\/]/).at(-1) : '';
@@ -50,7 +50,7 @@ export function createRunCollection() {
         const category = ordinaryOutcomes.has(summary.outcome) && summary.counts.pending === 0 ? 'other' : 'attention';
         const row = { fileIndex, name, groupId: group.id, groupLabel: group.label, category, summary };
         if (category === 'other') other.push(row);
-        else if (summary.counts.failed > 0) failures.push(row);
+        else if (summary.counts.failed > 0 || summary.outcome === 'snapshotError') failures.push(row);
         else attention.push(row);
         counts.runs++;
         counts[category]++;
