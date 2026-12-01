@@ -28,6 +28,7 @@ function pager(steps, firstFailureNumber) {
 
 // The pager retains only display records from the selected normalized group.
 export function createRunTimeline(trace, groupId) {
+  if (trace?.format === 't3-snapshot') throw new Error('Step timeline unavailable for a T3 Code thread snapshot.');
   const group = typeof groupId === 'string' && groupId.length > 0 && Array.isArray(trace?.groups)
     ? trace.groups.find(candidate => candidate?.id === groupId) : undefined;
   if (!Array.isArray(group?.steps)) throw new Error('The selected run group is unavailable.');

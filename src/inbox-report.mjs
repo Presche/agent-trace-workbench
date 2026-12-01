@@ -1,5 +1,8 @@
+import { snapshotFacts } from './review.mjs';
+
 const formats = new Map([
   ['codex', 'Codex CLI'], ['codex-history', 'Codex session'], ['acp', 'ACP'], ['otlp', 'OpenTelemetry'],
+  ['t3-snapshot', 'T3 Code snapshot'],
 ]);
 const categories = [
   ['attention', 'Runs needing attention'], ['unreadable', 'Files needing review'], ['other', 'Other runs'],
@@ -32,8 +35,13 @@ function renderRow(row) {
   }
   const { counts } = summary;
   const label = formats.get(summary.format) ?? 'Capture';
-  return '<details><summary><span>' + source + ' · ' + label + ' · <bdi>' + text(row.groupLabel) + '</bdi></span>' +
-    '<strong>' + text(summary.outcomeLabel) + '</strong></summary>' +
+  const heading = '<details><summary><span>' + source + ' · ' + label + ' · <bdi>' + text(row.groupLabel) + '</bdi></span>' +
+    '<strong>' + text(summary.outcomeLabel) + '</strong></summary>';
+  if (summary.format === 't3-snapshot') {
+    return heading + '<dl>' + snapshotFacts(summary).map(([name, value]) =>
+      '<dt>' + text(name) + '</dt><dd>' + text(value) + '</dd>').join('') + '</dl></details>';
+  }
+  return heading +
     '<p>' + integer(counts.steps) + ' recorded steps · ' + integer(counts.failed) + ' failed · ' +
     integer(counts.pending) + ' pending</p><dl><dt>First observed failure</dt><dd>' + evidence(summary.firstFailure) +
     '</dd><dt>Last successful step</dt><dd>' + evidence(summary.lastSuccess) + '</dd></dl></details>';
@@ -65,7 +73,7 @@ summary{cursor:pointer}summary:focus-visible{outline:2px solid #1554a3;outline-o
 @media print{body{background:white}main{max-width:none;padding:0}details{break-inside:avoid}h2{break-after:avoid}
 details::details-content{display:block;content-visibility:visible}}
 </style></head><body><main>
-<h1>Run collection handoff</h1><p>Open a result for the first failure and last successful step recorded in the selected captures.</p>
+<h1>Run collection handoff</h1><p>Open a result to review the evidence recorded in the selected file.</p>
 <dl class="counts">${metrics.map(([label,n]) => '<div><dt>' + label + '</dt><dd>' + integer(n) + '</dd></div>').join('')}</dl>
 ${rows.length ? sections.join('\n') : '<p>No captures in this collection.</p>'}
 </main></body></html>\n`;

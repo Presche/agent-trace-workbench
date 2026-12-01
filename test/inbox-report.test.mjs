@@ -1,12 +1,24 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { collectRuns } from '../src/collection.mjs';
 import { renderInboxReport } from '../src/inbox-report.mjs';
+import { normalizeTrace } from '../src/workbench.mjs';
 
 const failed = { id: 'internal-key', kind: 'command', label: 'Run command', state: 'error', line: 3,
   details: { exitCode: 7, output: 'private-output' } };
 const completed = { id: 'internal-turn', kind: 'turn', label: 'Turn', state: 'ok', line: 6 };
 const group = (id, steps) => ({ id, label: 'Group ' + id, steps });
+
+test('offline snapshot handoff includes recorded facts and omits private identifiers and historical metrics', async () => {
+  const fixture = await readFile(new URL('../fixtures/t3-thread-snapshot.json', import.meta.url), 'utf8');
+  const html = renderInboxReport(collectRuns([{ name: 'thread.json', trace: normalizeTrace(fixture) }]));
+  assert.match(html, /T3 Code snapshot/);
+  assert.match(html, /Thread state at export<\/dt><dd>waiting/);
+  assert.match(html, /Pending requests<\/dt><dd>1/);
+  assert.match(html, /Items in thread<\/dt><dd>4/);
+  assert.doesNotMatch(html, /First observed failure|Last successful step|recorded steps|example-thread|example-project|example-run|Synthetic review example/);
+});
 
 test('the portable handoff puts problematic runs and file notices ahead of other runs', () => {
   const report = collectRuns([

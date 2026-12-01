@@ -6,7 +6,7 @@ import { createRunCollection, MAX_COLLECTION_FILES } from './collection.mjs';
 import { renderInboxReport } from './inbox-report.mjs';
 import { compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
 import { locateWorktrees } from './git-location.mjs';
-import { formatHandoff, summarizeRun } from './review.mjs';
+import { formatHandoff, snapshotFacts, summarizeRun } from './review.mjs';
 import { readRunTimeline } from './run-timeline.mjs';
 import { startServer } from './server.mjs';
 
@@ -79,6 +79,7 @@ function printInbox({ counts, rows }) {
     }
     const { format, outcomeLabel, firstFailure, lastSuccess } = row.summary;
     console.log(file + ' · ' + format + ' · ' + row.groupLabel + ' · ' + outcomeLabel);
+    for (const [label, value] of snapshotFacts(row.summary)) console.log('  ' + label + ': ' + value);
     if (firstFailure) console.log('  First observed failure: ' + formatStepEvidence(firstFailure));
     if (lastSuccess) console.log('  Last successful step: ' + formatStepEvidence(lastSuccess));
   }
@@ -188,6 +189,10 @@ async function main([command, ...args]) {
       console.log(selected.format.toUpperCase() + ' capture');
       for (const group of selected.groups) {
         console.log(group.id + '  ' + group.label + '  ' + group.steps.length + ' steps');
+        if (selected.format === 't3-snapshot') {
+          const summary = summarizeRun(selected.format, group, selected.diagnostics);
+          for (const [label, value] of snapshotFacts(summary)) console.log('  ' + label + ': ' + value);
+        }
         if (values.group !== undefined) {
           for (const step of group.steps) console.log('  ' + step.state + '  ' + step.label);
         }

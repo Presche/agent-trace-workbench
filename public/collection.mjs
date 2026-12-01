@@ -1,5 +1,5 @@
 import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } from '/src/collection.mjs';
-import { formatHandoff } from '/src/review.mjs';
+import { formatHandoff, snapshotFacts } from '/src/review.mjs';
 import { renderInboxReport } from '/src/inbox-report.mjs';
 
 const element = id => document.getElementById(id);
@@ -76,7 +76,7 @@ function importFiles(inputs, demo = false) {
           (runs === 1 ? ' run' : ' runs') + (unreadable ? ' · ' + unreadable + ' unreadable.' : '.') + limitNote);
       } else if (data.type === 'failed') failed();
     };
-    current.postMessage(demo ? { demo: true } : { files: selectedFiles });
+    current.postMessage(demo ? { demo } : { files: selectedFiles });
   } catch {
     if (current) failed();
     else setStatus('Could not open the local reader. Reload this page and try again.', true);
@@ -235,26 +235,33 @@ function rowView(row, index) {
     if (!row.summary) {
       const advice = row.reason === 'group-limit'
         ? 'If this file alone exceeds the limit, export its traces in smaller batches.'
-        : 'Check that the file contains a supported UTF-8 Codex, ACP or OTLP capture, then import it again.';
+        : 'Check that the file contains a supported UTF-8 Codex, ACP, OTLP or T3 Code capture, then import it again.';
       body.append(node('p', row.groupLabel, 'unavailable'), node('p', advice));
     } else {
       const detail = node('dl', null, 'review-evidence');
-      addEvidence(detail, 'First observed failure', row.summary.firstFailure, 'first-failure');
-      addEvidence(detail, 'Last successful step', row.summary.lastSuccess, 'last-success');
+      if (row.summary.format === 't3-snapshot') {
+        detail.classList.add('snapshot-facts');
+        for (const [label, value] of snapshotFacts(row.summary)) detail.append(node('dt', label), node('dd', value));
+        body.append(detail);
+      } else {
+        addEvidence(detail, 'First observed failure', row.summary.firstFailure, 'first-failure');
+        addEvidence(detail, 'Last successful step', row.summary.lastSuccess, 'last-success');
+        if (row.groupId != null && String(row.groupId) !== row.groupLabel) {
+          detail.prepend(node('dt', 'Group ID'), node('dd', String(row.groupId)));
+        }
+        const inspect = node('button', 'Inspect steps', 'button button-quiet inspect-steps');
+        inspect.type = 'button';
+        inspect.setAttribute('aria-haspopup', 'dialog');
+        inspect.setAttribute('aria-controls', 'timeline');
+        inspect.addEventListener('click', () => openTimeline(row));
+        body.append(detail, inspect);
+      }
       const markdown = formatHandoff(row.summary);
       const handoff = node('pre', markdown, 'handoff');
       const button = node('button', 'Download Markdown handoff', 'button button-quiet download-handoff');
       button.type = 'button';
       button.addEventListener('click', () => download(markdown, row, index));
-      if (row.groupId != null && String(row.groupId) !== row.groupLabel) {
-        detail.prepend(node('dt', 'Group ID'), node('dd', String(row.groupId)));
-      }
-      const inspect = node('button', 'Inspect steps', 'button button-quiet inspect-steps');
-      inspect.type = 'button';
-      inspect.setAttribute('aria-haspopup', 'dialog');
-      inspect.setAttribute('aria-controls', 'timeline');
-      inspect.addEventListener('click', () => openTimeline(row));
-      body.append(detail, inspect, handoff, button);
+      body.append(handoff, button);
     }
     item.append(body);
   });
@@ -295,6 +302,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
   });
 }
 element('sample').addEventListener('click', () => importFiles(null, true));
+element('t3-sample').addEventListener('click', () => importFiles(null, 't3-snapshot'));
 element('cancel').addEventListener('click', () => {
   endImport();
   setStatus(report ? 'Import cancelled. Showing the previous collection.' : 'Import cancelled. Choose files to start again.');

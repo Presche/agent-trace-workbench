@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="Review and compare Codex, ACP, and OpenTelemetry runs locally.">
+  <meta name="description" content="Review Codex, ACP and OpenTelemetry runs and T3 Code thread snapshots locally.">
   <title>Agent Trace Workbench</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.mjs"></script>
@@ -34,6 +34,7 @@
         <button type="button" class="button button-quiet" data-demo="codex">Codex CLI</button>
         <button type="button" class="button button-quiet" data-demo="acp">ACP session</button>
         <button type="button" class="button button-quiet" data-demo="otlp">OTLP trace</button>
+        <button type="button" class="button button-quiet" data-demo="t3-snapshot">T3 Code snapshot</button>
       </div>
     </section>
 
@@ -49,7 +50,7 @@
         <label class="drop-zone" id="baseline-zone">
           <input id="baseline-file" type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
           <span class="drop-icon" aria-hidden="true">+</span>
-          <span><strong id="baseline-filename">Choose a run file</strong><small id="baseline-fileinfo">Drop a Codex, ACP, or OTLP file</small></span>
+          <span><strong id="baseline-filename">Choose a run file</strong><small id="baseline-fileinfo">Drop a Codex, ACP, OTLP or T3 Code file</small></span>
         </label>
         <label class="group-field" id="baseline-group-field" hidden>
           <span>Session or trace</span>
@@ -70,7 +71,7 @@
         <label class="drop-zone" id="candidate-zone">
           <input id="candidate-file" type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
           <span class="drop-icon" aria-hidden="true">+</span>
-          <span><strong id="candidate-filename">Choose a second run</strong><small id="candidate-fileinfo">Drop a Codex, ACP, or OTLP file</small></span>
+          <span><strong id="candidate-filename">Choose a second run</strong><small id="candidate-fileinfo">Drop a Codex, ACP, OTLP or T3 Code file</small></span>
         </label>
         <label class="group-field" id="candidate-group-field" hidden>
           <span>Session or trace</span>

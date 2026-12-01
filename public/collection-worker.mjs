@@ -23,7 +23,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'timeline', view: readPage(data.page) });
       return;
     }
-    const inputs = data.demo ? samples : data.files;
+    const inputs = data.demo === 't3-snapshot' ? ['t3-thread-snapshot.json'] : data.demo ? samples : data.files;
     if (!Array.isArray(inputs) || !inputs.length || inputs.length > MAX_COLLECTION_FILES) throw new Error('Invalid collection');
     const collection = createRunCollection();
     for (let index = 0; index < inputs.length; index++) {
