@@ -119,3 +119,22 @@ test('requires one to thirty-two explicitly supplied files', () => {
   assert.equal(maximum.status, 0, maximum.stderr);
   assert.equal(JSON.parse(maximum.stdout).counts.runs, 32);
 });
+
+test('inbox HTML is written exclusively, including when JSON is requested for a partial collection', async t => {
+  const { root, put } = await workspace(t);
+  const output = join(root, 'report.html');
+  const broken = await put('broken.jsonl', '[unreadable ' + secret);
+  const result = run(fixture('history-candidate.jsonl'), broken, '--html', output, '--json');
+  assert.equal(result.status, 2, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.counts.files, 2);
+  const html = await readFile(output, 'utf8');
+  assert.match(html, /<!doctype html>/i);
+  assert.match(html, /history-candidate\.jsonl/);
+  assert.match(html, /broken\.jsonl/);
+  assert.doesNotMatch(html, /CAPTURE_PRIVATE_CONTENT_NOT_FOR_REPORT|trace-private-folder-|\/synthetic\/project/);
+  const again = run(fixture('acp-baseline.jsonl'), '--html', output, '--json');
+  assert.equal(again.status, 2);
+  assert.match(again.stderr, /exists/);
+  assert.equal(await readFile(output, 'utf8'), html);
+});

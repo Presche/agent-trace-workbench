@@ -18,6 +18,8 @@ const assets = new Map([
   ['/src/otlp.mjs', ['src/otlp.mjs', 'text/javascript']],
   ['/src/review.mjs', ['src/review.mjs', 'text/javascript']],
   ['/src/collection.mjs', ['src/collection.mjs', 'text/javascript']],
+  ['/src/run-timeline.mjs', ['src/run-timeline.mjs', 'text/javascript']],
+  ['/src/inbox-report.mjs', ['src/inbox-report.mjs', 'text/javascript']],
   ['/fixtures/codex-baseline.jsonl', ['fixtures/codex-baseline.jsonl', 'application/x-ndjson']],
   ['/fixtures/codex-candidate.jsonl', ['fixtures/codex-candidate.jsonl', 'application/x-ndjson']],
   ['/fixtures/codex-history-candidate.jsonl', ['fixtures/history-candidate.jsonl', 'application/x-ndjson']],

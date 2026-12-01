@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-import { open } from 'node:fs/promises';
+import { open, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { readHistoryAnchorStream, readTraceStream } from './capture-reader.mjs';
 import { createRunCollection, MAX_COLLECTION_FILES } from './collection.mjs';
+import { renderInboxReport } from './inbox-report.mjs';
 import { compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
 import { locateWorktrees } from './git-location.mjs';
 import { formatHandoff, summarizeRun } from './review.mjs';
+import { readRunTimeline } from './run-timeline.mjs';
 import { startServer } from './server.mjs';
 
 const usage = `Agent Trace Workbench (requires Node.js 22+)
@@ -13,7 +15,8 @@ const usage = `Agent Trace Workbench (requires Node.js 22+)
   node src/cli.mjs serve [--port 0]
   node src/cli.mjs inspect CAPTURE [--group ID] [--json]
   node src/cli.mjs review CAPTURE [--group ID] [--json]
-  node src/cli.mjs inbox FILE... [--json]   (1–32 captures)
+  node src/cli.mjs timeline CAPTURE [--group ID] [--page N] [--json]
+  node src/cli.mjs inbox FILE... [--json] [--html FILE]   (1–32 captures)
   node src/cli.mjs compare BASELINE CANDIDATE [--baseline-group ID] [--candidate-group ID]
     [--max-increase-ms 100] [--max-increase-percent 25] [--json]
   node src/cli.mjs locate-worktree SESSION --repo DIR [--json]
@@ -58,7 +61,7 @@ async function collectFiles(paths) {
   return collection.finish();
 }
 
-function inboxEvidence(step) {
+function formatStepEvidence(step) {
   const line = step.line === undefined ? '' : ' (line ' + step.line + ')';
   const exit = step.exitCode === undefined ? '' : ', exit code ' + step.exitCode;
   return step.label + line + exit;
@@ -76,8 +79,8 @@ function printInbox({ counts, rows }) {
     }
     const { format, outcomeLabel, firstFailure, lastSuccess } = row.summary;
     console.log(file + ' · ' + format + ' · ' + row.groupLabel + ' · ' + outcomeLabel);
-    if (firstFailure) console.log('  First observed failure: ' + inboxEvidence(firstFailure));
-    if (lastSuccess) console.log('  Last successful step: ' + inboxEvidence(lastSuccess));
+    if (firstFailure) console.log('  First observed failure: ' + formatStepEvidence(firstFailure));
+    if (lastSuccess) console.log('  Last successful step: ' + formatStepEvidence(lastSuccess));
   }
 }
 
@@ -87,6 +90,45 @@ function numberOption(value, label, fallback) {
     throw new Error(label + ' must be a finite nonnegative number.');
   }
   return Number(value);
+}
+
+function timelinePage(value) {
+  if (value === undefined) return undefined;
+  const page = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(page) || page < 1) {
+    throw new Error('Page must be a positive whole number.');
+  }
+  return page;
+}
+
+function captureDiagnostics(items) {
+  const counts = { errors: 0, warnings: 0 };
+  for (const item of items) {
+    const error = item.severity === 'error';
+    counts[error ? 'errors' : 'warnings'] += item.count ?? 1;
+    const first = error ? 'firstError' : 'firstWarning';
+    if (!(first in counts)) {
+      counts[first] = { code: item.code };
+      if (Number.isSafeInteger(item.line)) counts[first].line = item.line;
+    }
+  }
+  return counts;
+}
+
+function printTimeline(report) {
+  const { groupLabel, groupId, format, page, pageCount, totalSteps, firstFailureNumber, steps } = report;
+  console.log(format + ' · ' + groupLabel + ' (' + groupId + ') · page ' + page + '/' + pageCount + ' · ' + totalSteps + ' steps');
+  if (firstFailureNumber !== null) console.log('First observed failure: step ' + firstFailureNumber);
+  for (const step of steps) {
+    console.log((step.number === firstFailureNumber ? '> ' : '  ') + step.number + '  ' + step.state + '  ' + formatStepEvidence(step));
+  }
+  const { errors, warnings, firstError, firstWarning } = report.captureDiagnostics;
+  if (errors || warnings) {
+    console.log('Capture diagnostics: ' + errors + ' errors, ' + warnings + ' warnings');
+    for (const item of [firstError, firstWarning]) {
+      if (item) console.log('  ' + item.code + (item.line === undefined ? '' : ' (line ' + item.line + ')'));
+    }
+  }
 }
 
 function comparisonGroup(trace, id) {
@@ -109,7 +151,8 @@ const commands = {
   serve: { 'port': string, help },
   inspect: { 'group': string, json, help },
   review: { 'group': string, json, help },
-  inbox: { json, help },
+  timeline: { group: string, page: string, json, help },
+  inbox: { json, html: string, help },
   'locate-worktree': { repo: string, commit: string, 'match-patch': json, base: string, json, help },
   compare: {
     'baseline-group': string, 'candidate-group': string, 'max-increase-ms': string,
@@ -164,9 +207,34 @@ async function main([command, ...args]) {
 
   if (command === 'inbox') {
     const report = await collectFiles(positionals);
+    if (values.html !== undefined) {
+      if (!values.html.trim()) throw new Error('Provide an output filename with --html.');
+      try {
+        await writeFile(values.html, renderInboxReport(report), { flag: 'wx' });
+      } catch (error) {
+        if (error.code === 'EEXIST') throw new Error('The output file exists. Choose a new HTML report filename.');
+        throw error;
+      }
+    }
     if (values.json) console.log(JSON.stringify(report, null, 2));
     else printInbox(report);
     return report.counts.unreadable || report.rows.some(row => row.summary?.outcome === 'invalid') ? 2 : 0;
+  }
+
+  if (command === 'timeline' && positionals.length === 1) {
+    const page = timelinePage(values.page);
+    const trace = await readCapture(positionals[0]);
+    if (!trace.groups.length) throw new Error('No readable run group in this capture.');
+    const selected = comparisonGroup(trace, values.group);
+    const group = selected.groups[0];
+    const report = {
+      format: trace.format, groupId: group.id, groupLabel: group.label,
+      ...readRunTimeline(selected, group.id, page),
+      captureDiagnostics: captureDiagnostics(trace.diagnostics),
+    };
+    if (values.json) console.log(JSON.stringify(report, null, 2));
+    else printTimeline(report);
+    return report.captureDiagnostics.errors ? 2 : 0;
   }
 
   if (command === 'locate-worktree') {

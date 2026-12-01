@@ -39,6 +39,10 @@
     <noscript><p class="status status-error">Enable JavaScript to review run files.</p></noscript>
     <section class="workspace-section" id="results" aria-labelledby="result-title" hidden>
       <div class="section-heading"><h2 id="result-title">Collection overview</h2></div>
+      <div class="collection-report-action">
+        <button class="button button-quiet" id="export-report" type="button" aria-describedby="export-description">Download collection report</button>
+        <span id="export-description">Includes filenames, group labels and summaries for the entire collection.</span>
+      </div>
       <dl class="metrics">
         <div class="metric"><dt>Input files</dt><dd id="count-files">0</dd></div>
         <div class="metric"><dt>Runs</dt><dd id="count-runs">0</dd></div>
@@ -56,5 +60,18 @@
       </div>
     </section>
   </main>
+  <dialog id="timeline" aria-labelledby="timeline-title" aria-describedby="timeline-group">
+    <header class="timeline-header">
+      <div><h2 id="timeline-title"></h2><p id="timeline-group"></p></div>
+      <button id="timeline-close" type="button" class="button button-quiet" autofocus>Close steps</button>
+    </header>
+    <p id="timeline-status" role="status" aria-live="polite"></p>
+    <ol id="timeline-steps" aria-label="Recorded steps" tabindex="0"></ol>
+    <nav class="timeline-nav" aria-label="Step timeline navigation">
+      <button id="timeline-prev" type="button" class="button button-quiet">Previous steps</button>
+      <button id="timeline-next" type="button" class="button button-quiet">Next steps</button>
+      <button id="timeline-failure" type="button" class="button button-quiet">Go to first failure</button>
+    </nav>
+  </dialog>
 </body>
 </html>

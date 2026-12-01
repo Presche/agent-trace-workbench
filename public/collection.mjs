@@ -1,11 +1,16 @@
 import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } from '/src/collection.mjs';
 import { formatHandoff } from '/src/review.mjs';
+import { renderInboxReport } from '/src/inbox-report.mjs';
 
 const element = id => document.getElementById(id);
 const pageSize = 40;
 let worker = null;
 let report = null;
 let page = 0;
+let sourceFiles = null;
+let detailWorker = null;
+let detailPage = null;
+let jumpToFailure = false;
 
 function node(tag, value, className) {
   const item = document.createElement(tag);
@@ -34,6 +39,7 @@ function importFiles(inputs, demo = false) {
     return;
   }
   endImport();
+  const selectedFiles = demo ? null : Array.from(inputs);
   let current;
   const failed = () => {
     if (worker !== current) return;
@@ -53,6 +59,8 @@ function importFiles(inputs, demo = false) {
         setStatus('Reading file ' + (data.index + 1) + ' of ' + data.total + '…');
       } else if (data.type === 'loaded') {
         endImport();
+        closeTimeline();
+        sourceFiles = selectedFiles;
         report = data.report;
         element('search').value = '';
         element('filter').value = 'all';
@@ -68,12 +76,118 @@ function importFiles(inputs, demo = false) {
           (runs === 1 ? ' run' : ' runs') + (unreadable ? ' · ' + unreadable + ' unreadable.' : '.') + limitNote);
       } else if (data.type === 'failed') failed();
     };
-    current.postMessage(demo ? { demo: true } : { files: Array.from(inputs) });
+    current.postMessage(demo ? { demo: true } : { files: selectedFiles });
   } catch {
     if (current) failed();
     else setStatus('Could not open the local reader. Reload this page and try again.', true);
   }
 }
+
+function stopTimeline() {
+  detailWorker?.terminate();
+  detailWorker = null;
+  detailPage = null;
+}
+
+function closeTimeline() {
+  stopTimeline();
+  if (element('timeline').open) element('timeline').close();
+}
+
+const stateLabels = { ok: 'Successful', error: 'Failed', pending: 'Pending', observed: 'Observed' };
+
+function renderTimeline(view) {
+  detailPage = view;
+  const list = element('timeline-steps');
+  const rows = view.steps.map(step => {
+    const row = node('li');
+    row.value = step.number;
+    row.dataset.step = step.number;
+    const title = node('strong', step.label, 'step-label');
+    const fields = node('span', null, 'step-fields');
+    fields.append(node('span', stateLabels[step.state] || step.state, 'step-state'));
+    if (step.line != null) fields.append(node('span', 'Line ' + step.line, 'step-line'));
+    if (step.exitCode != null) fields.append(node('span', 'Exit code ' + step.exitCode, 'step-exit'));
+    if (step.number === view.firstFailureNumber) {
+      row.classList.add('first-failure');
+      fields.prepend(node('span', 'First failure', 'failure-mark'));
+    }
+    row.append(title, fields);
+    return row;
+  });
+  list.replaceChildren(...rows);
+  list.hidden = !rows.length;
+  list.scrollTop = 0;
+  element('timeline-status').textContent = rows.length
+    ? 'Steps ' + view.steps[0].number + '–' + view.steps.at(-1).number + ' of ' + view.totalSteps +
+      ' · Page ' + view.page + ' of ' + view.pageCount
+    : 'No steps recorded in this group.';
+  element('timeline-prev').disabled = view.page <= 1;
+  element('timeline-next').disabled = view.page >= view.pageCount;
+  element('timeline-failure').hidden = view.firstFailureNumber == null;
+  if (jumpToFailure) list.querySelector('.first-failure')?.scrollIntoView({ block: 'nearest' });
+  jumpToFailure = false;
+}
+
+function openTimeline(row) {
+  stopTimeline();
+  const dialog = element('timeline');
+  element('timeline-title').textContent = row.name;
+  element('timeline-group').textContent = row.groupLabel + ' · ' + row.groupId;
+  element('timeline-status').textContent = 'Reading recorded steps…';
+  element('timeline-steps').replaceChildren();
+  element('timeline-steps').hidden = true;
+  element('timeline-prev').disabled = true;
+  element('timeline-next').disabled = true;
+  element('timeline-failure').hidden = true;
+  dialog.showModal();
+  let current;
+  const failed = () => {
+    if (current && detailWorker !== current) return;
+    stopTimeline();
+    element('timeline-status').textContent = 'Could not read this timeline. Close it and import the capture again.';
+    element('timeline-steps').replaceChildren();
+    element('timeline-steps').hidden = true;
+    element('timeline-prev').disabled = true;
+    element('timeline-next').disabled = true;
+    element('timeline-failure').hidden = true;
+  };
+  try {
+    current = new Worker('/collection-worker.mjs', { type: 'module' });
+    detailWorker = current;
+    jumpToFailure = true;
+    current.onerror = failed;
+    current.onmessageerror = failed;
+    current.onmessage = ({ data }) => {
+      if (detailWorker !== current || !dialog.open) return;
+      if (data.type === 'timeline') renderTimeline(data.view);
+      else failed();
+    };
+    current.postMessage({
+      type: 'inspect', demo: sourceFiles === null, file: sourceFiles?.[row.fileIndex],
+      fileIndex: row.fileIndex, groupId: row.groupId,
+    });
+  } catch {
+    failed();
+  }
+}
+
+function navigateTimeline(offset) {
+  if (!detailWorker || !detailPage) return;
+  const next = offset === 0 ? undefined : detailPage.page + offset;
+  if (next < 1 || next > detailPage.pageCount) return;
+  jumpToFailure = offset === 0;
+  detailPage = null;
+  detailWorker.postMessage({ type: 'page', page: next });
+}
+
+element('timeline-close').addEventListener('click', closeTimeline);
+element('timeline').addEventListener('close', () => {
+  if (!element('timeline').open) stopTimeline();
+});
+element('timeline-prev').addEventListener('click', () => navigateTimeline(-1));
+element('timeline-next').addEventListener('click', () => navigateTimeline(1));
+element('timeline-failure').addEventListener('click', () => navigateTimeline(0));
 
 function addEvidence(list, title, step, className) {
   const detail = node('dd', step ? step.label : 'None recorded', className);
@@ -82,12 +196,10 @@ function addEvidence(list, title, step, className) {
   list.append(node('dt', title), detail);
 }
 
-function download(markdown, row, index) {
-  const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+function saveFile(content, filename, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const anchor = node('a');
-  // Stable numeric suffix distinguishes groups from the same file.
-  const stem = row.name.replace(/\.(?:json|jsonl|ndjson)$/i, '').replace(/[^a-z0-9_-]+/gi, '-').slice(0, 60) || 'capture';
-  anchor.download = stem + '-handoff-' + (index + 1) + '.md';
+  anchor.download = filename;
   anchor.href = url;
   document.body.append(anchor);
   try {
@@ -97,6 +209,16 @@ function download(markdown, row, index) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
+
+function download(markdown, row, index) {
+  // Stable numeric suffix distinguishes groups from the same file.
+  const stem = row.name.replace(/\.(?:json|jsonl|ndjson)$/i, '').replace(/[^a-z0-9_-]+/gi, '-').slice(0, 60) || 'capture';
+  saveFile(markdown, stem + '-handoff-' + (index + 1) + '.md', 'text/markdown;charset=utf-8');
+}
+
+element('export-report').addEventListener('click', () => {
+  if (report) saveFile(renderInboxReport(report), 'run-collection.html', 'text/html;charset=utf-8');
+});
 
 function rowView(row, index) {
   const item = node('details', null, 'run');
@@ -127,7 +249,12 @@ function rowView(row, index) {
       if (row.groupId != null && String(row.groupId) !== row.groupLabel) {
         detail.prepend(node('dt', 'Group ID'), node('dd', String(row.groupId)));
       }
-      body.append(detail, handoff, button);
+      const inspect = node('button', 'Inspect steps', 'button button-quiet inspect-steps');
+      inspect.type = 'button';
+      inspect.setAttribute('aria-haspopup', 'dialog');
+      inspect.setAttribute('aria-controls', 'timeline');
+      inspect.addEventListener('click', () => openTimeline(row));
+      body.append(detail, inspect, handoff, button);
     }
     item.append(body);
   });
