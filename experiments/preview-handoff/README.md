@@ -8,6 +8,25 @@ Download [the standalone screenshot comparison page](image-review.html?raw=1) an
 
 The browser tool and the build checker share their RGB comparison code. After changing the client or template, rebuild the standalone page with `node experiments/preview-handoff/build-image-review.mjs`.
 
+### Compare two screenshot folders
+
+Keep the same relative filename across captures, for example `checkout/mobile.png` under both `before` and `after`. Run this from the repository root with Node.js 22 or newer:
+
+```sh
+node experiments/preview-handoff/compare-folders.mjs before after --html review.html
+node experiments/preview-handoff/compare-folders.mjs before after --json
+```
+
+Open the HTML file to see changed pixels, resized images, new pages and removed pages. Expand a row to inspect the evidence. Combine `--json` and `--html` to produce both outputs in one run. Choose a fresh filename for each HTML report.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All comparable PNGs match, including when both folders are empty. Inspect the counts if your CI requires screenshots. |
+| 1 | At least one screenshot changed, was resized, was added or was removed. |
+| 2 | A PNG could not be compared, an input failed, or the report could not be written. An unsupported PNG still appears in a completed report. |
+
+Matching uses case-sensitive relative paths and skips symbolic links. Inputs support non-interlaced 8-bit RGB or RGBA PNGs up to 4 million pixels and 24 MiB per file. Each directory tree can contain 4,096 entries and 256 PNGs. The combined input limit is 256 MiB. HTML embeds up to 8 MiB of image evidence before base64 encoding and retains the counts and paths for the full result. An unsupported image alongside a visual difference produces exit 2.
+
 ### Try a regression
 
 The example checkout once showed an order ready for review. After a change, it displays an empty cart. Run this command from the repository root using Node.js 22 or newer and an installed Edge, Chrome or Chromium browser.

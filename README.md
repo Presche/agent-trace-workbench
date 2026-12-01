@@ -9,6 +9,7 @@ See where an agent run failed and what finished before you pick it back up. Open
 
 To review the web app an agent built, [Preview Handoff](experiments/preview-handoff/) compares two static builds in a local browser and exports one offline report with screenshots and highlighted changes.
 Already have before and after PNGs? Download and open the [offline screenshot comparer](experiments/preview-handoff/image-review.html?raw=1) to see which pixels changed.
+For a release with screenshots from several pages, [compare two screenshot folders](experiments/preview-handoff/#compare-two-screenshot-folders) to get a single HTML review or a JSON result for CI.
 
 ## Run the workbench
 
