@@ -2,7 +2,7 @@
 
 See where an agent run failed and what finished before you pick it back up. Open one run for a summary or add a second run to compare behavior after an SDK, tool, or adapter update. Run the same review and comparison from a terminal or in CI.
 
-- Codex CLI run files show turns, command outcomes, reported usage, and file-change counts.
+- Codex session files and CLI run files show recorded turns and command outcomes.
 - ACP captures expose request outcomes, tool transitions, connection changes and replay markers.
 - OTLP traces expose span parentage, outcomes, elapsed time and an allowlist of inference token counts.
 - The browser reads captures locally. The server binds to loopback and serves the application and demo fixtures.
@@ -16,13 +16,13 @@ npm test
 npm start
 ```
 
-Open the loopback URL printed by the server. Choose **Codex run** under **Try a sample** to see a completed turn with a failed command. The overview links to the first recorded failure, shows the last successful step and exports a Markdown handoff. A capture that stops before a terminal event is marked incomplete. Add a second run of the same format to inspect comparison changes or download a JSON report.
+Open the loopback URL printed by the server. Choose **Codex session** under **Try a sample** to see a completed turn with a failed command. The overview links to the first recorded failure, shows the last successful step and exports a Markdown handoff. A capture that stops before a terminal event is marked incomplete. Add a second run of the same format to inspect comparison changes or download a JSON report.
 
 ## Use in CI
 
 ```sh
 node src/cli.mjs inspect fixtures/acp-baseline.jsonl
-node src/cli.mjs review fixtures/codex-candidate.jsonl
+node src/cli.mjs review fixtures/history-candidate.jsonl
 node src/cli.mjs compare fixtures/acp-baseline.jsonl fixtures/acp-candidate.jsonl
 node src/cli.mjs compare fixtures/otlp-baseline.json fixtures/otlp-candidate.json --json
 ```
@@ -32,12 +32,18 @@ Both example comparisons exit 1. The ACP candidate takes 200 ms longer to acknow
 | Exit | Meaning |
 | --- | --- |
 | 0 | Inspection succeeded or the comparison passed |
-| 1 | At least one comparison rule reported a regression |
+| 1 | A comparison reported a regression or no available checkout contained the requested commit |
 | 2 | An input, graph, or command error prevented a valid comparison |
 
 Set `--max-increase-ms` and `--max-increase-percent` to change the default latency limits of 100 ms and 25%. A regression must exceed both limits. A positive increase over a zero-duration baseline has unbounded relative growth. Use `--baseline-group` and `--candidate-group` with identifiers from `inspect` for multi-group files.
 
 ## Input formats
+
+### Codex interactive history
+
+Open a `rollout-*.jsonl` file from a dated folder under `~/.codex/sessions`. On a default Windows install, enter `%USERPROFILE%\.codex\sessions` in File Explorer. The file picker reads the file you select. You can review an existing session without sending a new prompt.
+
+The importer recognizes recorded turn transitions and known command outcomes. A recorded aborted turn is shown as stopped. If there is no observed terminal event, the overview shows an incomplete capture. A truncated last JSON record can be reviewed up to the last valid line. Comparisons require a complete last record. Standard rollouts can omit approval requests, so the overview leaves their status unknown. Synthetic tests cover legacy and paginated records. See the [Codex rollout recorder](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/recorder.rs) and [persistence policy](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/rollout/src/policy.rs).
 
 ### Codex CLI JSONL
 
@@ -47,7 +53,7 @@ Use the event stream from [Codex non-interactive mode](https://developers.openai
 codex exec --json "Summarize this repository." | Set-Content -Encoding utf8 run.jsonl
 ```
 
-On macOS or Linux, use `codex exec --json "Summarize this repository." > run.jsonl`. The workbench reads only the files you select. This importer expects the `codex exec --json` event stream. The Codex app's stored conversation format is a separate input format.
+On macOS or Linux, use `codex exec --json "Summarize this repository." > run.jsonl`. For comparisons, pair this event stream with another CLI event stream. Pair interactive histories with other interactive histories.
 
 When a command fails and Codex still completes the turn, the overview preserves both outcomes. It lists the relevant event line and exit code if available. Token counts reflect the usage reported at the last completed turn. Dedicated Codex fixtures are synthetic and follow the [upstream event](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts) and [item](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts) definitions.
 
@@ -70,6 +76,21 @@ The envelopes are compatible with captures used by [ACP Reconnect Lab](https://g
 Supply a trace export request with `resourceSpans`, `scopeSpans` and `spans`, using the [OTLP JSON encoding](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding). Each trace gets its own group. Timestamps are parsed as integers before differences are converted to milliseconds. Unset span status is treated as neutral. An absent parent is surfaced as a diagnostic because sampled or partial exports can omit parents.
 
 Token fields are read from recognized model operations and kept as per-span metadata. For the GenAI cache write rename, the current field takes precedence and conflicting dual emission is reported. Parent aggregates are left out. See [GenAI semantic conventions v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0).
+
+## Find a checkout that contains a commit
+
+If an agent's worktree or branch has been removed, select the local repository and use the commit the agent created. This command requires Git 2.45 or later to disable lazy fetching.
+
+```sh
+node src/cli.mjs locate-worktree --repo "/path/to/project" --commit FULL_COMMIT_ID
+node src/cli.mjs locate-worktree path/to/rollout-example.jsonl --repo "/path/to/project"
+```
+
+The second command uses the recorded **starting** commit when present. Use `--commit` to locate a specific result from the run. The output lists checkout paths and marks whether each HEAD is exactly at the commit, contains it in its Git ancestry, or is unavailable. The lookup reads the chosen repository and never checks out a branch or resumes an agent. It finds committed history with the original commit ID. Squash merges, cherry-picks and uncommitted changes may need separate evidence.
+
+Use `--json` for scripting. These explicit local Git reports include paths and commit IDs. Browser summaries and handoffs continue to omit them.
+
+Run `node --test test/git-location.test.mjs` to reproduce the merged-and-removed worktree case in a temporary repository.
 
 ## Comparison and data handling
 
@@ -96,6 +117,7 @@ The Windows run captured 24 rows for persisted reconnect, 45 for healthy child r
 | Milestone | Deliverable |
 | --- | --- |
 | Local review and comparison | Codex, ACP and OTLP import, single-run overview and handoff, timeline, structural comparison and CI gate |
+| Checkout investigation | Direct Codex session import and read-only lookup of commits across local worktrees |
 | Repeatable capture | Purpose-built ACP recorder, comparison presets and independently reproducible fixtures from multiple adapters |
 | Telemetry migration | Compare paired exports of the same run, track field provenance, validate token totals and test Collector transformations |
 | Run collections | Saved baselines, reproducible batches and reviewable CI artifacts that summarize recurring regressions |

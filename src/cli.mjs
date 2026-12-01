@@ -2,6 +2,8 @@
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { compareTraces, DEFAULT_POLICY, MAX_INPUT_BYTES, normalizeTrace, selectGroup } from './workbench.mjs';
+import { readHistoryGitAnchor } from './codex-history.mjs';
+import { locateWorktrees } from './git-location.mjs';
 import { formatHandoff, summarizeRun } from './review.mjs';
 import { startServer } from './server.mjs';
 
@@ -12,10 +14,12 @@ const usage = `Agent Trace Workbench (requires Node.js 22+)
   node src/cli.mjs review CAPTURE [--group ID] [--json]
   node src/cli.mjs compare BASELINE CANDIDATE [--baseline-group ID] [--candidate-group ID]
     [--max-increase-ms 100] [--max-increase-percent 25] [--json]
+  node src/cli.mjs locate-worktree SESSION --repo DIR [--json]
+  node src/cli.mjs locate-worktree --repo DIR --commit FULL_SHA [--json]
 
-Exit codes: 0 pass, 1 comparison regressions, 2 input or usage error.`;
+Exit codes: 0 success, 1 comparison regressions or no matching checkout, 2 input or usage error.`;
 
-async function readCapture(path) {
+async function readCaptureText(path) {
   let handle;
   try {
     handle = await open(path);
@@ -40,10 +44,14 @@ async function readCapture(path) {
     } catch {
       throw new Error('Capture must be valid UTF-8.');
     }
-    return normalizeTrace(text);
+    return text;
   } finally {
     await handle.close();
   }
+}
+
+async function readCapture(path) {
+  return normalizeTrace(await readCaptureText(path));
 }
 
 function numberOption(value, label, fallback) {
@@ -74,6 +82,7 @@ const commands = {
   serve: { 'port': string, help },
   inspect: { 'group': string, json, help },
   review: { 'group': string, json, help },
+  'locate-worktree': { repo: string, commit: string, json, help },
   compare: {
     'baseline-group': string, 'candidate-group': string, 'max-increase-ms': string,
     'max-increase-percent': string, json, help,
@@ -123,6 +132,30 @@ async function main([command, ...args]) {
     const summary = summarizeRun(selected.format, selected.groups[0], selected.diagnostics);
     console.log(values.json ? JSON.stringify(summary, null, 2) : formatHandoff(summary).trimEnd());
     return summary.outcome === 'invalid' ? 2 : 0;
+  }
+
+  if (command === 'locate-worktree') {
+    const explicit = values.commit !== undefined;
+    if (!values.repo?.trim() || positionals.length !== (explicit ? 0 : 1)) {
+      throw new Error('Select a Git repository with --repo and supply a session file or --commit.');
+    }
+    const commit = explicit ? values.commit : readHistoryGitAnchor(await readCaptureText(positionals[0])).commit;
+    if (!commit) throw new Error('No starting commit was recorded. Supply a full commit ID with --commit.');
+    const located = await locateWorktrees(values.repo, commit);
+    const { checkouts } = located;
+    const matched = checkouts.some(entry => entry.relationship === 'exact' || entry.relationship === 'contains');
+    if (values.json) {
+      console.log(JSON.stringify({ source: explicit ? 'explicit' : 'session-start', ...located }, null, 2));
+    } else {
+      console.log((explicit ? 'Requested commit' : 'Recorded starting commit') + ': ' + located.commit);
+      for (const entry of checkouts) {
+        const branch = entry.branch === null ? 'detached' : JSON.stringify(entry.branch);
+        console.log('  ' + entry.relationship + '  ' + branch + '  ' + JSON.stringify(entry.path));
+      }
+      if (!matched) console.log('No available checkout was verified to contain this commit.');
+      if (!explicit) console.log('Supply --commit to look for a commit made during the session.');
+    }
+    return matched ? 0 : 1;
   }
 
   if (command === 'compare' && positionals.length === 2) {

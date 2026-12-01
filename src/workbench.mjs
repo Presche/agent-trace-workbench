@@ -1,5 +1,6 @@
 import { parseAcp } from './acp.mjs';
 import { isCodexEvent, parseCodex } from './codex.mjs';
+import { parseCodexHistory } from './codex-history.mjs';
 import { parseOtlp } from './otlp.mjs';
 
 export const MAX_INPUT_BYTES = 10 * 1024 * 1024;
@@ -13,9 +14,7 @@ function parseLines(source) {
   } catch {
     return parseAcp(source);
   }
-  if (event?.type === 'session_meta') {
-    throw new Error('This is a Codex conversation history. Open a file from codex exec --json to review it in this version.');
-  }
+  if (event?.type === 'session_meta') return parseCodexHistory(source);
   return isCodexEvent(event) ? parseCodex(source) : parseAcp(source);
 }
 
@@ -37,8 +36,8 @@ export function normalizeTrace(text) {
   if (value && typeof value === 'object' && Object.hasOwn(value, 'resourceSpans')) return parseOtlp(value);
   if (value && typeof value === 'object' && Object.hasOwn(value, 'connection')) return parseAcp(source);
   if (isCodexEvent(value)) return parseCodex(source);
-  if (value?.type === 'session_meta') return parseLines(source);
-  throw new Error('Unsupported run file. Use Codex CLI JSONL, ACP JSONL, or an OTLP/HTTP JSON trace.');
+  if (value?.type === 'session_meta') return parseCodexHistory(source);
+  throw new Error('Unsupported run file. Use a Codex session or CLI log, ACP JSONL, or an OTLP/HTTP JSON trace.');
 }
 
 export function selectGroup(trace, id) {
@@ -111,6 +110,9 @@ function diff(a, b, policy, orderChanged) {
  */
 export function compareTraces(baseline, candidate, options = {}) {
   if (baseline.format !== candidate.format) throw new Error('Compare captures with the same format.');
+  if ([baseline, candidate].some(trace => trace.diagnostics.some(item => item.code === 'history_truncated'))) {
+    throw new Error('A Codex session has a truncated final record. Use a complete file to compare.');
+  }
   if (baseline.groups.length !== 1 || candidate.groups.length !== 1) {
     throw new Error('Select one trace or session on each side before comparing.');
   }

@@ -4,7 +4,7 @@ import { formatHandoff, summarizeRun } from '/src/review.mjs';
 const element = (id) => document.getElementById(id);
 const sides = ['baseline', 'candidate'];
 const titles = { baseline: 'Baseline', candidate: 'Candidate' };
-const formatLabels = { acp: 'ACP', codex: 'Codex CLI', otlp: 'OTLP' };
+const formatLabels = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OTLP' };
 const pageSize = 50;
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const state = {
@@ -239,11 +239,10 @@ function renderInspector(side, group) {
     ['Kind', step.kind],
     ['State', step.state],
   ];
-  if (state.runs[side].trace.format === 'codex') {
-    if (Number.isInteger(step.details?.exitCode)) values.push(['Exit code', step.details.exitCode]);
-  } else {
+  if (state.runs[side].trace.format !== 'codex') {
     values.push(['Start', time(step.startMs)], ['Duration', time(step.durationMs)]);
   }
+  if (Number.isInteger(step.details?.exitCode)) values.push(['Exit code', step.details.exitCode]);
   if (Number.isInteger(step.line)) values.push(['Capture line', step.line]);
   if (Number.isInteger(step.endLine) && step.endLine !== step.line) values.push(['Outcome line', step.endLine]);
   if (parent) values.push(['Parent step', parent.label]);
@@ -263,9 +262,10 @@ function renderTimeline(keepFocusId = null) {
   const group = selectedGroup(side);
   element('timeline').hidden = !group;
   if (!group) return;
-  const lineBased = state.runs[side].trace.format === 'codex';
+  const cli = state.runs[side].trace.format === 'codex';
+  const lineBased = cli || state.runs[side].trace.format === 'codex-history';
   element('step-start-heading').textContent = lineBased ? 'Line' : 'Start';
-  element('step-duration-heading').textContent = lineBased ? 'Exit code' : 'Duration';
+  element('step-duration-heading').textContent = cli ? 'Exit code' : 'Duration';
   const filter = element('step-filter').value;
   const query = element('step-query').value.trim().toLowerCase();
   const steps = group.steps.filter((step) =>
@@ -298,7 +298,7 @@ function renderTimeline(keepFocusId = null) {
       marker.setAttribute('aria-hidden', 'true');
       duration.append(marker);
     }
-    duration.append(document.createTextNode(lineBased ? String(step.details?.exitCode ?? '—') : time(step.durationMs)));
+    duration.append(document.createTextNode(cli ? String(step.details?.exitCode ?? '—') : time(step.durationMs)));
     const start = lineBased ? String(step.endLine ?? step.line ?? '—') : time(step.startMs);
     row.append(label, phase, node('td', start, 'numeric-cell'), duration);
     return row;
@@ -337,7 +337,7 @@ function refreshAnalysis() {
     status(note, !note.includes('Reading capture…'));
   } else if (!both) {
     const hasRun = sides.some((side) => selectedGroup(side));
-    status(hasRun ? 'Add a second run of the same format to compare.' : 'Open a run file or try the Codex sample.');
+    status(hasRun ? 'Add a second run of the same format to compare.' : 'Choose a run file or try the Codex session sample.');
   } else if (!sameFormat) {
     status('Choose two runs of the same format to compare.', true);
   } else if (!state.policy) {
@@ -413,7 +413,7 @@ async function sample(format) {
   refreshAnalysis();
   try {
     const extension = format === 'otlp' ? 'json' : 'jsonl';
-    const fixtureSides = format === 'codex' ? ['candidate'] : sides;
+    const fixtureSides = format === 'codex' || format === 'codex-history' ? ['candidate'] : sides;
     const runs = await Promise.all(fixtureSides.map(async (side) => {
       const name = format + '-' + side + '.' + extension;
       const response = await fetch('/fixtures/' + name, { signal: controller.signal });

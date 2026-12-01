@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { formatHandoff, summarizeRun } from '../src/review.mjs';
-import { normalizeTrace } from '../src/workbench.mjs';
+import { compareTraces, normalizeTrace } from '../src/workbench.mjs';
 
 const root = new URL('../', import.meta.url);
 const fixture = 'fixtures/codex-candidate.jsonl';
@@ -49,8 +49,36 @@ test('CLI review generates the browser handoff without requiring a second run', 
   assert.equal(result.stdout.trimEnd(), formatHandoff(review(source)).trimEnd());
 });
 
-test('the importer identifies a different Codex file type and explains the supported export', () => {
-  const history = '{"type":"session_meta","payload":{"id":"must-not-print"}}\n{"type":"event_msg","payload":{}}';
-  assert.throws(() => normalizeTrace(history), { message:
-    'This is a Codex conversation history. Open a file from codex exec --json to review it in this version.' });
+test('Codex interactive session opens directly and produces a single-run report', async () => {
+  const history = await readFile(new URL('fixtures/history-candidate.jsonl', root), 'utf8');
+  const result = review(history);
+  assert.equal(result.format, 'codex-history');
+  assert.equal(result.outcome, 'finishedWithIssues');
+  assert.equal(result.firstFailure.state, 'error');
+  assert.match(formatHandoff(result), /Codex session/);
+  const complete = normalizeTrace(history);
+  const truncated = normalizeTrace(history.trimEnd() + '\n{"timestamp":');
+  assert.throws(() => compareTraces(complete, truncated), /truncated final record/);
+  assert.throws(() => normalizeTrace('{"arbitrary": "example"}'), /Unsupported run file/);
+});
+
+test('review separates recorded interruption and incomplete capture from actual failures', () => {
+  const stopped = { id: 's1', kind: 'turn', label: 'Turn', state: 'event',
+    endLine: 6, details: { status: 'aborted' } };
+  const group = { label: 'Session 1', steps: [stopped] };
+  const result = summarizeRun('codex-history', group);
+  assert.equal(result.outcome, 'stopped');
+  assert.equal(result.firstFailure, null);
+  assert.equal(summarizeRun('codex-history', group, [
+    { code: 'history_truncated', severity: 'warning' },
+  ]).outcome, 'incomplete');
+});
+
+test('an incomplete last turn remains visible after a previously failed turn', () => {
+  const previous = { id: 's1', kind: 'turn', label: 'Turn', state: 'error', endLine: 3 };
+  const current = { id: 's2', kind: 'turn', label: 'Turn', state: 'pending', line: 4 };
+  const group = { label: 'Session 1', steps: [previous, current] };
+  const result = summarizeRun('codex-history', group);
+  assert.equal(result.outcome, 'incomplete');
+  assert.equal(result.firstFailure.id, 's1');
 });

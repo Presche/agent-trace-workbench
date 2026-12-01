@@ -1,0 +1,7 @@
+{"timestamp":"2026-01-01T12:00:00.000Z","type":"session_meta","payload":{"id":"00000000-0000-4000-8000-000000000001","timestamp":"2026-01-01T12:00:00.000Z","cwd":"/synthetic/project","originator":"codex_cli_rs","cli_version":"0.100.0","source":"cli","model_provider":null,"git":{"commit_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}
+{"timestamp":"2026-01-01T12:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"demo-turn","model_context_window":null}}
+{"timestamp":"2026-01-01T12:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"Check the sample.","local_images":[],"text_elements":[]}}
+{"timestamp":"2026-01-01T12:00:03.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"demo-check\"}","call_id":"demo-call"}}
+{"timestamp":"2026-01-01T12:00:04.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"demo-call","output":"Chunk ID: 123abc\nWall time: 1.0000 seconds\nProcess exited with code 0\nOriginal token count: 1\nOutput:\nSample."}}
+{"timestamp":"2026-01-01T12:00:05.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Check finished."}}
+{"timestamp":"2026-01-01T12:00:06.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"demo-turn","last_agent_message":"Check finished."}}

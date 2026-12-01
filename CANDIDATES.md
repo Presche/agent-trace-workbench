@@ -15,6 +15,8 @@ Snapshot date is December 1, 2026, Asia/Shanghai. Repository totals are same-day
 
 [Repocharts](https://www.repocharts.com/repo/github/pingdotgg/t3code/) recorded 84,802 T3 Code Stars and +10,705 over the preceding seven days on November 30. Its observation window is separate from the current displayed GitHub total. Stars reflect interest in the overall workspace, while specific issues identify work users get stuck on. An independent worktree recovery prototype should first prove it can help a developer find prior edits and the correct checkout after a move or merge.
 
+Workbench v0.3 adds the first read-only lookup. It identifies checkouts containing a given commit even after a merged feature worktree has been removed. A Codex session can supply its recorded starting commit. Follow-up work needs evidence for squash merges, uncommitted edits, and an editor or agent's requirements for resuming.
+
 ## Selected — Agent Trace Workbench
 
 [Codex ACP 2.12.0](https://github.com/agentclientprotocol/codex-acp/blob/main/CHANGELOG.md#2120-2026-11-24) introduced session cursors and in-place rewind on November 24. The initial independent [OpenTelemetry GenAI semantic conventions release](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0) changed cache fields and workflow span definitions. [OpenInference announced dual emission](https://openinf.dev/news/js-genai-semconv.html) around the same time. Both ecosystems surface a need for comparing before and after behavior during upgrades. The first milestone is a shared offline comparison engine plus a local review interface for ACP and OTLP.

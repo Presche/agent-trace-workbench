@@ -1,6 +1,7 @@
 const OUTCOMES = {
   invalid: 'Capture needs review',
   failed: 'Turn failed',
+  stopped: 'Turn stopped',
   incomplete: 'Capture incomplete',
   issues: 'Failed steps found',
   finishedWithIssues: 'Finished with failed steps',
@@ -8,7 +9,7 @@ const OUTCOMES = {
   observed: 'Steps captured',
 };
 
-const FORMATS = { acp: 'ACP', codex: 'Codex CLI', otlp: 'OpenTelemetry' };
+const FORMATS = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OpenTelemetry' };
 
 function evidence(step) {
   if (!step) return null;
@@ -21,11 +22,12 @@ function evidence(step) {
 export function summarizeRun(format, group, diagnostics = []) {
   const counts = { steps: group.steps.length, successful: 0, failed: 0, pending: 0 };
   const turns = [];
+  const codex = format === 'codex' || format === 'codex-history';
   let firstFailure, lastSuccess;
   let firstOrder = Infinity;
   let lastOrder = -Infinity;
   for (const [index, step] of group.steps.entries()) {
-    const order = format === 'codex' ? step.endLine ?? step.line ?? index + 1 : index;
+    const order = codex ? step.endLine ?? step.line ?? index + 1 : index;
     if (step.kind === 'turn') turns.push(step);
     if (step.state === 'error') {
       counts.failed++;
@@ -45,11 +47,14 @@ export function summarizeRun(format, group, diagnostics = []) {
   }
 
   const completed = turns.filter(step => step.state === 'ok');
-  const ended = turns.length > 0 && completed.length === turns.length;
+  const latest = turns.at(-1);
+  const ended = latest?.state === 'ok';
   let outcome = 'observed';
   if (diagnostics.some(item => item.severity === 'error')) outcome = 'invalid';
-  else if (turns.some(step => step.state === 'error')) outcome = 'failed';
-  else if (counts.pending || (format === 'codex' && !ended)) outcome = 'incomplete';
+  else if (diagnostics.some(item => item.code === 'history_truncated')) outcome = 'incomplete';
+  else if (latest?.state === 'error') outcome = 'failed';
+  else if (latest?.details?.status === 'aborted') outcome = 'stopped';
+  else if (codex ? !ended : counts.pending > 0) outcome = 'incomplete';
   else if (counts.failed) outcome = ended ? 'finishedWithIssues' : 'issues';
   else if (ended) outcome = 'finished';
 

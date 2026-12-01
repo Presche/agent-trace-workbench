@@ -105,7 +105,7 @@ input:not([type=file]), select { padding: .36rem .55rem; min-height: 31px; borde
 .review-outcome { padding: .23rem .45rem; border: 1px solid var(--border-strong); border-radius: .23rem; color: var(--muted); background: var(--elevated); font: 11px var(--mono); }
 .review-outcome.finished { color: var(--mint); border-color: #3b604e; background: #21372c; }
 .review-outcome.failed, .review-outcome.issues, .review-outcome.finishedWithIssues, .review-outcome.invalid { color: var(--danger); border-color: #754941; background: #422a26; }
-.review-outcome.incomplete { color: var(--amber); border-color: #745a39; background: #3a2e22; }
+.review-outcome.incomplete, .review-outcome.stopped { color: var(--amber); border-color: #745a39; background: #3a2e22; }
 .review-counts, .review-evidence dt { color: var(--muted); }
 .review-counts, .review-evidence, .review-card > .text-button { font-size: .8rem; line-height: 1.5; }
 .review-card > .text-button { width: fit-content; font-weight: 600; }

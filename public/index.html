@@ -27,9 +27,10 @@
         <h1 id="page-title">Review an agent run</h1>
         <p>See what finished and where it failed. Add a second run to compare.</p>
       </div>
-      <div class="demo-actions" aria-label="Sample comparisons">
+      <div class="demo-actions" aria-label="Sample runs">
         <span>Try a sample</span>
-        <button type="button" class="button button-quiet" data-demo="codex">Codex run</button>
+        <button type="button" class="button button-quiet" data-demo="codex-history">Codex session</button>
+        <button type="button" class="button button-quiet" data-demo="codex">Codex CLI</button>
         <button type="button" class="button button-quiet" data-demo="acp">ACP session</button>
         <button type="button" class="button button-quiet" data-demo="otlp">OTLP trace</button>
       </div>
@@ -73,11 +74,12 @@
     </div>
 
     <details id="codex-help" class="capture-help">
-      <summary>How do I get a Codex run file?</summary>
-      <p>In PowerShell, run this inside the project you want Codex to review. Then open the resulting file above.</p>
+      <summary>Where are my Codex session files?</summary>
+      <p>Choose a local <code>rollout-*.jsonl</code> file from <code>~/.codex/sessions</code>. On Windows, enter <code>%USERPROFILE%\.codex\sessions</code> in File Explorer and open the dated folder for the session.</p>
+      <p>For a new run from PowerShell, save the event stream with UTF-8 encoding.</p>
       <pre><code>codex exec --json "Summarize this repository." | Set-Content -Encoding utf8 run.jsonl</code></pre>
     </details>
-    <p class="status" id="status" role="status" aria-live="polite">Open a run file or try the Codex sample.</p>
+    <p class="status" id="status" role="status" aria-live="polite">Choose a run file or try the Codex session sample.</p>
 
     <section id="run-review" class="workspace-section" aria-labelledby="run-review-title" hidden>
       <div class="section-heading"><h2 id="run-review-title">Run overview</h2></div>
