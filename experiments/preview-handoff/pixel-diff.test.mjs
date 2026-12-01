@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { deflateSync, inflateSync } from 'node:zlib';
+import { compareRgb } from './pixel-core.mjs';
 import { compareScreenshots } from './pixel-diff.mjs';
 
 const signature = Buffer.from('89504e470d0a1a0a', 'hex');
+
+test('embedded RGB comparison runs standalone with contiguous RGB rows', () => {
+  const result = runInNewContext(`(${compareRgb.toString()})(
+    Uint8Array.of(255, 0, 0, 0, 128, 0), Uint8Array.of(255, 0, 0, 0, 129, 0), 1, 2)`);
+  assert.equal(result.totalPixels, 2);
+  assert.equal(result.changedPixels, 1);
+  assert.deepEqual({ ...result.bounds }, { x: 0, y: 1, width: 1, height: 1 });
+  assert.deepEqual([...result.overlayRgb], [54, 54, 54, 214, 0, 102]);
+  const single = Uint8Array.of(1, 2, 3);
+  assert.equal(compareRgb(single, single.subarray(1), 1, 1), null);
+  assert.equal(compareRgb(single, single, 1, 4_000_001), null);
+});
 
 function chunk(type, data) {
   const size = Buffer.alloc(4);
