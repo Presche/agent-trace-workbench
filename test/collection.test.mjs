@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, collectRuns, createRunCollection } from '../src/collection.mjs';
+import { summarizeRun } from '../src/review.mjs';
+import { normalizeTrace } from '../src/workbench.mjs';
+
+function codex(outcomes) {
+  const events = [];
+  for (const [index, outcome] of outcomes.entries()) {
+    events.push({ type: 'thread.started', thread_id: 'private-thread-' + index }, { type: 'turn.started' });
+    if (outcome) events.push({ type: outcome });
+  }
+  return normalizeTrace(events.map(event => JSON.stringify(event)).join('\n'));
+}
+
+test('same-name captures stay independent and observed failures precede incomplete runs', () => {
+  const first = codex(['turn.completed', null, 'turn.failed']);
+  const second = codex(['turn.failed', 'turn.completed']);
+  const items = [{ name: '/private/home/run.jsonl', trace: first },
+    { name: 'C:\\private\\home\\run.jsonl', trace: second }, { name: 'broken', error: true }];
+  const result = collectRuns(items);
+  assert.deepEqual(result.counts, { files: 3, runs: 5, attention: 3, other: 2, unreadable: 1 });
+  assert.deepEqual(result.rows.map(row => [row.fileIndex, row.groupId, row.category]), [
+    [0, 'thread-3', 'attention'], [1, 'thread-1', 'attention'], [0, 'thread-2', 'attention'],
+    [2, null, 'unreadable'], [0, 'thread-1', 'other'], [1, 'thread-2', 'other'],
+  ]);
+  assert.equal(result.rows[0].name, 'run.jsonl');
+  assert.equal(result.rows[1].name, 'run.jsonl');
+  assert.deepEqual(result.rows[0].summary, summarizeRun(first.format, first.groups[2]));
+  assert.deepEqual(collectRuns(items), result);
+});
+
+test('a file-level parser error appears once alongside independent group evidence', () => {
+  const trace = codex(['turn.completed', 'turn.failed']);
+  trace.diagnostics.push({ severity: 'error', message: 'private parser data' });
+  const report = collectRuns([{ name: 'many.jsonl', trace }]);
+  assert.deepEqual(report.counts, { files: 1, runs: 2, attention: 1, other: 1, unreadable: 1 });
+  assert.deepEqual(report.rows.map(row => row.summary?.outcome), ['failed', undefined, 'finished']);
+  const single = codex(['turn.completed']);
+  single.diagnostics.push(...trace.diagnostics);
+  const partial = collectRuns([{ name: 'one.jsonl', trace: single }]);
+  assert.equal(partial.rows[0].category, 'attention');
+  assert.equal(partial.rows[0].summary.outcome, 'invalid');
+  assert.equal(partial.counts.unreadable, 0);
+});
+
+test('a closed turn with a pending command still needs attention', () => {
+  const trace = normalizeTrace([
+    '{"type":"thread.started","thread_id":"example"}', '{"type":"turn.started"}',
+    '{"type":"item.started","item":{"id":"a","type":"command_execution","status":"in_progress"}}',
+    '{"type":"turn.completed"}'
+  ].join('\n'));
+  const { rows } = collectRuns([{ name: 'unfinished-command.jsonl', trace }]);
+  assert.equal(rows[0].summary.outcome, 'finished');
+  assert.equal(rows[0].summary.counts.pending, 1);
+  assert.equal(rows[0].category, 'attention');
+});
+
+test('empty or unreadable captures remain visible without creating fictional runs', () => {
+  const noGroups = normalizeTrace('{"resourceSpans":[]}');
+  const report = collectRuns([
+    { name: 'empty.json', trace: noGroups }, { name: '/x/bad.json', error: new Error('secret') },
+    { name: '', trace: null },
+  ]);
+  assert.deepEqual(report.counts, { files: 3, runs: 0, attention: 0, other: 0, unreadable: 3 });
+  assert.deepEqual(report.rows.map(row => row.name), ['empty.json', 'bad.json', 'Capture 3']);
+  for (const row of report.rows) {
+    assert.equal(row.groupId, null);
+    assert.equal(row.groupLabel, 'Capture could not be reviewed');
+    assert.equal(row.summary, null);
+  }
+  assert.doesNotMatch(JSON.stringify(report), /secret|resourceSpans|\/x\//);
+});
+
+test('only selected basenames and compact normalized evidence enter the output', () => {
+  const events = [
+    { type: 'thread.started', thread_id: 'private-session' }, { type: 'turn.started' },
+    { type: 'item.completed', item: { type: 'command_execution', id: 'private-id',
+      command: 'private-command', aggregated_output: 'private-stdout', exit_code: 3, status: 'failed' } },
+    { type: 'item.completed', item: { type: 'agent_message', id: 'private-message', text: 'private-prompt' } },
+    { type: 'turn.completed' }
+  ];
+  const trace = normalizeTrace(events.map(event => JSON.stringify(event)).join('\n'));
+  trace.groups[0].steps[1].details.notes = 'private-extra-field';
+  trace.diagnostics.push({ severity: 'warning', message: 'private-diagnostic' });
+  const result = collectRuns([{ name: 'C:\\private-path\\review.jsonl', trace }]);
+  const row = result.rows[0];
+  assert.equal(row.summary.firstFailure.exitCode, 3);
+  assert.equal(row.summary.firstFailure.label, 'Run command');
+  assert.equal(row.name, 'review.jsonl');
+  assert.doesNotMatch(JSON.stringify(result), /private-|aggregated_output|details|diagnostics/);
+  assert.equal(collectRuns([{ name: 'dir/a\nb.json', error: true }]).rows[0].name, 'a\ufffdb.json');
+});
+
+test('incremental collection snapshots retain summaries after a capture is released', () => {
+  const collector = createRunCollection();
+  const trace = codex(['turn.completed']);
+  collector.add({ name: 'file', trace });
+  const expected = collectRuns([{ name: 'file', trace }]);
+  trace.groups[0].label = 'modified';
+  trace.groups[0].steps.length = 0;
+  assert.deepEqual(collector.finish(), expected);
+  collector.add({ name: 'missing', error: true });
+  assert.equal(collector.finish().counts.files, 2);
+  assert.equal(expected.counts.files, 1);
+});
+
+test('both APIs enforce the same 32-file limit and never silently truncate', () => {
+  assert.equal(MAX_COLLECTION_FILES, 32);
+  const items = Array.from({ length: MAX_COLLECTION_FILES }, () => ({ name: 'file', error: true }));
+  const input = createRunCollection();
+  for (const item of items) input.add(item);
+  assert.deepEqual(input.finish(), collectRuns(items));
+  const limit = { name: 'RangeError', message: 'Select up to 32 capture files.' };
+  assert.throws(() => input.add(items[0]), limit);
+  assert.throws(() => collectRuns([...items, items[0]]), limit);
+  assert.equal(input.finish().counts.files, MAX_COLLECTION_FILES);
+  assert.deepEqual(collectRuns([]), {
+    counts: { files: 0, runs: 0, attention: 0, other: 0, unreadable: 0 }, rows: [],
+  });
+});
+
+test('the aggregate budget skips a whole file before inspecting groups and admits later files that fit', () => {
+  assert.equal(MAX_COLLECTION_GROUPS, 20_000);
+  const groups = Array.from({ length: MAX_COLLECTION_GROUPS - 1 }, (_, i) =>
+    ({ id: 't' + (i + 1), label: 'Trace ' + (i + 1), steps: [] }));
+  const tooMany = new Array(2);
+  Object.defineProperty(tooMany, 0, { get() { throw new Error('Rejected group was inspected'); } });
+  const report = collectRuns([
+    { name: 'large', trace: { format: 'otlp', groups } },
+    { name: '/private/too-many', trace: { format: 'otlp', groups: tooMany } },
+    { name: 'fits', trace: codex(['turn.completed']) },
+  ]);
+  assert.deepEqual(report.counts, { files: 3, runs: 20_000, other: 20_000, attention: 0, unreadable: 1 });
+  assert.equal(report.rows.length, 20_001);
+  assert.deepEqual(report.rows[0], { fileIndex: 1, name: 'too-many', groupId: null,
+    groupLabel: 'Collection group limit reached; review this file separately.', category: 'unreadable',
+    summary: null, reason: 'group-limit' });
+  assert.equal(report.rows[1].groupId, 't1');
+  assert.equal(report.rows.at(-2).groupId, 't19999');
+  assert.equal(report.rows.at(-1).name, 'fits');
+});

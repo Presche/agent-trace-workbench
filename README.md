@@ -22,6 +22,18 @@ npm start
 
 Open the loopback URL printed by the server. Choose **Codex session** under **Try a sample** to see a completed turn with a failed command. The overview links to the first recorded failure, shows the last successful step and exports a Markdown handoff. A capture that stops before a terminal event is marked incomplete. Add a second run of the same format to inspect comparison changes or download a JSON report.
 
+### Pick up work across several sessions
+
+Choose **Review a collection of runs** on the home page, or visit `/collection.html` on the same local server. Select up to 32 saved Codex, ACP or OpenTelemetry captures. Files can use different formats, and one file can contain several runs. The inbox puts runs with recorded failures or unfinished work near the top. Search the filename or group to find a session, then expand it to see the first recorded failure, the last successful step and a downloadable Markdown handoff.
+
+You can run the same review in a terminal:
+
+```sh
+node src/cli.mjs inbox fixtures/history-candidate.jsonl fixtures/acp-baseline.jsonl fixtures/otlp-candidate.json --json
+```
+
+The inbox describes the events in the selected files. A capture that ends mid-turn can tell you where recording stopped. Check the agent itself for its current status. A collection holds up to 20,000 run groups. A file that would exceed the remaining space is listed for separate review, so each accepted file keeps all its groups. If a file cannot be included, the other results remain available and the CLI exits 2. Recorded task failures are valid review results.
+
 ## Use in CI
 
 ```sh
@@ -139,4 +151,4 @@ The Windows run captured 24 rows for persisted reconnect, 45 for healthy child r
 | Telemetry migration | Compare paired exports of the same run, track field provenance, validate token totals and test Collector transformations |
 | Run collections | Saved baselines, reproducible batches and reviewable CI artifacts that summarize recurring regressions |
 
-Candidate research and December 1 repository baselines are in [CANDIDATES.md](CANDIDATES.md).
+See the [initial project comparison](CANDIDATES.md) and the [research behind multi-session review](RESEARCH-SESSION-REVIEW.md) for the dated release signals, user requests and repository baselines.

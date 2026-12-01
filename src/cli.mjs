@@ -2,6 +2,7 @@
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { readHistoryAnchorStream, readTraceStream } from './capture-reader.mjs';
+import { createRunCollection, MAX_COLLECTION_FILES } from './collection.mjs';
 import { compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
 import { locateWorktrees } from './git-location.mjs';
 import { formatHandoff, summarizeRun } from './review.mjs';
@@ -12,6 +13,7 @@ const usage = `Agent Trace Workbench (requires Node.js 22+)
   node src/cli.mjs serve [--port 0]
   node src/cli.mjs inspect CAPTURE [--group ID] [--json]
   node src/cli.mjs review CAPTURE [--group ID] [--json]
+  node src/cli.mjs inbox FILE... [--json]   (1–32 captures)
   node src/cli.mjs compare BASELINE CANDIDATE [--baseline-group ID] [--candidate-group ID]
     [--max-increase-ms 100] [--max-increase-percent 25] [--json]
   node src/cli.mjs locate-worktree SESSION --repo DIR [--json]
@@ -35,6 +37,47 @@ async function readCapture(path, read = readTraceStream) {
   } finally {
     stream?.destroy();
     await handle.close();
+  }
+}
+
+async function collectFiles(paths) {
+  if (paths.length < 1 || paths.length > MAX_COLLECTION_FILES) {
+    throw new Error('Select between 1 and ' + MAX_COLLECTION_FILES + ' capture files.');
+  }
+  const collection = createRunCollection();
+  for (const path of paths) {
+    let trace;
+    try {
+      trace = await readCapture(path);
+    } catch {
+      collection.add({ name: path, error: true });
+      continue;
+    }
+    collection.add({ name: path, trace });
+  }
+  return collection.finish();
+}
+
+function inboxEvidence(step) {
+  const line = step.line === undefined ? '' : ' (line ' + step.line + ')';
+  const exit = step.exitCode === undefined ? '' : ', exit code ' + step.exitCode;
+  return step.label + line + exit;
+}
+
+function printInbox({ counts, rows }) {
+  console.log(counts.files + ' files · ' + counts.runs + ' runs · ' + counts.attention +
+    ' need attention · ' + counts.unreadable + ' unreadable');
+  for (const row of rows) {
+    const file = '[' + (row.fileIndex + 1) + '] ' + JSON.stringify(row.name);
+    if (!row.summary) {
+      const reason = row.reason === 'group-limit' ? ' · ' + row.groupLabel : '';
+      console.log(file + ' · Unreadable capture' + reason);
+      continue;
+    }
+    const { format, outcomeLabel, firstFailure, lastSuccess } = row.summary;
+    console.log(file + ' · ' + format + ' · ' + row.groupLabel + ' · ' + outcomeLabel);
+    if (firstFailure) console.log('  First observed failure: ' + inboxEvidence(firstFailure));
+    if (lastSuccess) console.log('  Last successful step: ' + inboxEvidence(lastSuccess));
   }
 }
 
@@ -66,6 +109,7 @@ const commands = {
   serve: { 'port': string, help },
   inspect: { 'group': string, json, help },
   review: { 'group': string, json, help },
+  inbox: { json, help },
   'locate-worktree': { repo: string, commit: string, 'match-patch': json, base: string, json, help },
   compare: {
     'baseline-group': string, 'candidate-group': string, 'max-increase-ms': string,
@@ -116,6 +160,13 @@ async function main([command, ...args]) {
     const summary = summarizeRun(selected.format, selected.groups[0], selected.diagnostics);
     console.log(values.json ? JSON.stringify(summary, null, 2) : formatHandoff(summary).trimEnd());
     return summary.outcome === 'invalid' ? 2 : 0;
+  }
+
+  if (command === 'inbox') {
+    const report = await collectFiles(positionals);
+    if (values.json) console.log(JSON.stringify(report, null, 2));
+    else printInbox(report);
+    return report.counts.unreadable || report.rows.some(row => row.summary?.outcome === 'invalid') ? 2 : 0;
   }
 
   if (command === 'locate-worktree') {

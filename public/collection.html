@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Review a collection of local Codex, ACP and OpenTelemetry captures.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Run collection · Agent Trace Workbench</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/collection.css">
+  <script type="module" src="/collection.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to run collection</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Agent Trace <strong>Workbench</strong></span></a>
+      <a class="button button-quiet" href="/">Single-run review</a>
+    </div>
+  </header>
+  <main id="main" class="workbench collection">
+    <section class="intro" aria-labelledby="title">
+      <div><h1 id="title">Review a run collection</h1>
+      <p>Find runs that need attention and hand off their first failure and last successful step.</p></div>
+    </section>
+    <section class="import" aria-label="Import captures">
+      <label class="drop-zone" id="drop">
+        <input id="files" type="file" multiple accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
+        <span class="drop-icon" aria-hidden="true">+</span>
+        <span><strong>Choose or drop run files</strong><small>Up to 32 local Codex, ACP or OTLP captures in JSON or JSONL</small></span>
+      </label>
+      <div class="import-actions">
+        <button class="button button-quiet" type="button" id="sample">Try a sample collection</button>
+        <button class="button button-quiet" type="button" id="cancel" hidden>Cancel import</button>
+      </div>
+    </section>
+    <p class="status" id="status" role="status" aria-live="polite">Capture files are processed in this browser tab.</p>
+    <noscript><p class="status status-error">Enable JavaScript to review run files.</p></noscript>
+    <section class="workspace-section" id="results" aria-labelledby="result-title" hidden>
+      <div class="section-heading"><h2 id="result-title">Collection overview</h2></div>
+      <dl class="metrics">
+        <div class="metric"><dt>Input files</dt><dd id="count-files">0</dd></div>
+        <div class="metric"><dt>Runs</dt><dd id="count-runs">0</dd></div>
+        <div class="metric regression"><dt>Need attention</dt><dd id="count-attention">0</dd></div>
+        <div class="metric"><dt>Other runs</dt><dd id="count-other">0</dd></div>
+        <div class="metric"><dt>Unreadable files</dt><dd id="count-unreadable">0</dd></div>
+      </dl>
+      <div class="filters">
+        <label>Find a run<input type="search" id="search" placeholder="Filename, group label or ID" autocomplete="off"></label>
+        <label>Show<select id="filter"><option value="all">All results</option><option value="attention">Needs attention</option><option value="other">Other runs</option><option value="unreadable">Unreadable files</option></select></label>
+      </div>
+      <div id="rows"></div>
+      <div class="collection-pager"><span id="range" class="result-count" role="status"></span>
+        <div id="pages" hidden><button class="button button-quiet" id="prev" type="button">Previous</button> <button class="button button-quiet" id="next" type="button">Next</button></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
