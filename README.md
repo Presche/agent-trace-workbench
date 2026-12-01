@@ -7,6 +7,8 @@ See where an agent run failed and what finished before you pick it back up. Open
 - OTLP traces expose span parentage, outcomes, elapsed time and an allowlist of inference token counts.
 - The browser reads captures locally. The server binds to loopback and serves the application and demo fixtures.
 
+To review the web app an agent built, [Preview Handoff](experiments/preview-handoff/) compares two static builds in a local browser and exports one offline report with screenshots and highlighted changes.
+
 ## Run the workbench
 
 Requires Node.js 22 or later. There are no runtime dependencies to install.

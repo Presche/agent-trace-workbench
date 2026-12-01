@@ -47,7 +47,8 @@ function connect(endpoint, onEvent) {
   }
   socket.addEventListener('close', close);
   socket.addEventListener('message', ({ data }) => {
-    if (typeof data !== 'string' || data.length > 8 * 1024 * 1024) return close();
+    // A four-megapixel PNG can exceed 8 MiB when transported as base64.
+    if (typeof data !== 'string' || data.length > 24 * 1024 * 1024) return close();
     const message = JSON.parse(data);
     const item = pending.get(message.id);
     if (item) {
@@ -60,14 +61,14 @@ function connect(endpoint, onEvent) {
     }
   });
 
-  function call(method, params = {}) {
+  function call(method, params = {}, timeout = 4000) {
     if (socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error('The browser disconnected.'));
     return new Promise((resolve, reject) => {
       const id = ++sequence;
       const timer = setTimeout(() => {
         pending.delete(id);
         reject(new Error('Browser command timed out: ' + method));
-      }, 4000);
+      }, timeout);
       pending.set(id, { resolve, reject, timer, method });
       socket.send(JSON.stringify({ id, method, params }));
     });
@@ -83,7 +84,7 @@ function inspectText(selector, expected) {
   return { matched: text.includes(expected), observed: text.slice(0, 300) };
 }
 
-export async function capturePage({ browser, url, selector, expected, profile }) {
+export async function capturePage({ browser, url, selector, expected, profile, viewport = { width: 1280, height: 800 } }) {
   const target = new URL(url);
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || target.username || target.password) {
     throw new Error('The preview URL must use HTTP on 127.0.0.1.');
@@ -133,9 +134,9 @@ export async function capturePage({ browser, url, selector, expected, profile })
     await client.call('Network.enable');
     await client.call('Network.setBlockedURLs', { urls: ['ws://*', 'wss://*'] });
     await client.call('Fetch.enable', { patterns: [{ urlPattern: 'http://*' }, { urlPattern: 'https://*' }] });
-    await client.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await client.call('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 1, mobile: false });
     frameId = (await client.call('Page.getFrameTree')).frameTree.frame.id;
-    const navigation = await client.call('Page.navigate', { url: target.href });
+    const navigation = await client.call('Page.navigate', { url: target.href }, 12000);
     if (navigation.errorText) {
       const code = /^net::ERR_[A-Z_]{1,64}$/.test(navigation.errorText) ? ' (' + navigation.errorText + ')' : '';
       throw new Error('The preview document could not be loaded' + code + '.');
@@ -150,7 +151,7 @@ export async function capturePage({ browser, url, selector, expected, profile })
       if (check.matched && status !== null) break;
       await delay(100);
     } while (Date.now() < deadline);
-    const { data } = await client.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const { data } = await client.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 12000);
     if (networkFailure) throw new Error('The browser could not apply the preview network rules.');
     return {
       passed: check.matched && errors === 0 && status >= 200 && status < 300,

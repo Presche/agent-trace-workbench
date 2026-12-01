@@ -1,8 +1,24 @@
 # Preview Handoff
 
-Open a teammate's build review as a single offline HTML file. The report shows a literal text check and a screenshot from the same browser visit. Compare the build fingerprint to make sure you reproduced the same static files.
+Review a web app change in one offline HTML file. Preview Handoff opens the same page in two static builds, checks the expected text and highlights the pixels that changed. Each screenshot carries its build fingerprint. The person reading the report only needs a browser.
 
-Use Node.js 22 or newer and an installed Chromium browser. On Windows with Microsoft Edge, run this from the repository root.
+### Try a regression
+
+The example checkout once showed an order ready for review. After a change, it displays an empty cart. Run this command from the repository root using Node.js 22 or newer and an installed Edge, Chrome or Chromium browser.
+
+```sh
+node experiments/preview-handoff/preview.mjs --baseline-site experiments/preview-handoff/demo --site experiments/preview-handoff/demo-regression --output comparison.html --selector h1 --expect "Review your order"
+```
+
+Open `comparison.html`. The expected exit code is 1. Switching the two directories and choosing a fresh output filename reports **Newly passing** and exits 0. Supply `--baseline-commit` and `--commit` to record the revisions you built.
+
+The report embeds both screenshots and highlights changed pixels on the candidate. Counts refer to exact pixel changes in the captured viewport. Fonts, animation and timing can also change pixels. The exit code follows the candidate's page check. A difference in color or layout is available for visual review even when the page text passes.
+
+The default viewport is 1280 × 800. Use `--viewport 390x844` to check a narrow layout in both builds. This sets the browser viewport in CSS pixels with a device scale factor of 1. Download and open the [example report](example-comparison.html?raw=1) to inspect the captured differences.
+
+### Check one build
+
+For a single build, omit `--baseline-site`. The CLI checks standard browser installation locations. Use `--browser` to choose an executable or set `PREVIEW_BROWSER` for repeated runs.
 
 ```powershell
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
