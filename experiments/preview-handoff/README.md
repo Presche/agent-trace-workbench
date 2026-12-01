@@ -17,7 +17,9 @@ node experiments/preview-handoff/compare-folders.mjs before after --html review.
 node experiments/preview-handoff/compare-folders.mjs before after --json
 ```
 
-Open the HTML file to see changed pixels, resized images, new pages and removed pages. Expand a row to inspect the evidence. Combine `--json` and `--html` to produce both outputs in one run. Choose a fresh filename for each HTML report.
+Open the HTML file to see changed pixels, resized images, new pages and removed pages. For a large release, search by part of a relative path such as `checkout/`, then filter by status to narrow the list. Expand a row to inspect the evidence. Clearing the filters restores the full list. With JavaScript disabled, you can still expand entries and read every result.
+
+Combine `--json` and `--html` to produce both outputs in one run. Choose a fresh filename for each HTML report.
 
 | Exit | Meaning |
 | --- | --- |

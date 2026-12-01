@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { installSetFilters } from './set-report-client.mjs';
 import { renderSetReport } from './set-report.mjs';
 
 test('the overview counts every status and matching paths stay collapsed after findings', () => {
@@ -39,7 +40,9 @@ test('changed rows embed all supplied evidence and report precise bounds and rat
   for (const bytes of [row.beforeImage, row.afterImage, row.overlay]) {
     assert.ok(html.includes('src="data:image/png;base64,' + Buffer.from(bytes).toString('base64') + '"'));
   }
-  assert.doesNotMatch(html, /Image samples were omitted|<script|src="https?:/);
+  const trustedScript = '<script>(' + installSetFilters.toString().replace(/\r\n?/g, '\n') + ')();</script>';
+  assert.ok(html.includes(trustedScript));
+  assert.doesNotMatch(html.replace(trustedScript, ''), /Image samples were omitted|<script|src="https?:/);
 });
 
 test('untrusted file names and image metadata remain text in every placement', () => {
