@@ -32,10 +32,14 @@ jobs:
           if ($IsWindows) {
             $browser = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft/Edge/Application/msedge.exe'
           } else {
-            $browser = (Get-Command google-chrome -CommandType Application -ErrorAction Stop).Source
+            $browser = (Get-Command google-chrome -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
           }
-          if (!(Test-Path -LiteralPath $browser -PathType Leaf)) { throw "Browser unavailable: $browser" }
+          if ($browser -isnot [string] -or !(Test-Path -LiteralPath $browser -PathType Leaf)) { throw "Browser unavailable: $browser" }
           if (!(Test-Path -LiteralPath $testFile -PathType Leaf)) { throw "Test unavailable: $testFile" }
+          if ($IsLinux) {
+            & $browser --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           $env:PREVIEW_BROWSER = $browser
           node --test --test-concurrency=1 $testFile
           exit $LASTEXITCODE

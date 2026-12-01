@@ -28,12 +28,13 @@ function openBrowser(profile, onEvent) {
   let sequence = 0, socket, closed;
   const exited = new Promise(resolve => child.once('close', resolve));
   function disconnect(error) {
+    if (closed) return;
     closed = error;
     for (const response of pending.values()) response.reject(error);
     pending.clear();
   }
   child.once('error', disconnect);
-  child.once('close', () => disconnect(new Error('Browser closed.')));
+  child.once('close', (code, signal) => disconnect(new Error('Browser closed (' + (signal ?? code) + ').')));
   const ready = (async () => {
     const endpoint = await until(async () => {
       if (closed) throw closed;
