@@ -2,6 +2,19 @@
 
 Snapshot date is December 1, 2026, Asia/Shanghai. Repository totals are same-day baselines from GitHub. Approximate totals retain GitHub's displayed precision. Last maintenance refers to a visible push, commit or release. Same-window historical Stars were unavailable unless stated otherwise.
 
+## User workflow check — recover after an interruption
+
+[T3 Code's November 27 nightly](https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261127.5345) addressed lost history after retrying a rewind and runs stranded during worktree preparation. A [user report](https://github.com/pingdotgg/t3code/issues/19124) describes being unable to resume after a worktree was merged and removed. [CodexMonitor #612](https://github.com/Dimillian/CodexMonitor/issues/612) describes a run appearing stuck when approval was out of view. These reports support starting with a single-run overview. The current importer can show recorded failures and incomplete captures. An incomplete capture alone does not locate a missing approval.
+
+| Repository | Relationship | Stars | Created | Verified release | 7-day / 30-day change |
+| --- | --- | ---: | --- | --- | --- |
+| [cc-sessions-viewer](https://github.com/jerrywu001/cc-sessions-viewer) | Direct. Search, resume and export session history | 420 | May 20, 2026 | Nov 2, v0.6.3 | Unknown / Unknown |
+| [CodexMonitor](https://github.com/Dimillian/CodexMonitor) | Direct. Session view and workspace management | ≈4,400 | Jan 11, 2026 | Mar 24, v0.7.67 | Unknown / Unknown |
+| [T3 Code](https://github.com/pingdotgg/t3code) | Adjacent. Multi-agent workspace for web, desktop and mobile | ≈85,500 | Feb 8, 2026 | Nov 27 nightly | +10,705 in the Nov 30 snapshot / Unknown |
+| [ccusage](https://github.com/ccusage/ccusage) | Adjacent. Token and cost reports across sessions | ≈19,700 | May 29, 2025 | Nov 25, v20.1.2 | Unknown / Unknown |
+
+[Repocharts](https://www.repocharts.com/repo/github/pingdotgg/t3code/) recorded 84,802 T3 Code Stars and +10,705 over the preceding seven days on November 30. Its observation window is separate from the current displayed GitHub total. Stars reflect interest in the overall workspace, while specific issues identify work users get stuck on. An independent worktree recovery prototype should first prove it can help a developer find prior edits and the correct checkout after a move or merge.
+
 ## Selected — Agent Trace Workbench
 
 [Codex ACP 2.12.0](https://github.com/agentclientprotocol/codex-acp/blob/main/CHANGELOG.md#2120-2026-11-24) introduced session cursors and in-place rewind on November 24. The initial independent [OpenTelemetry GenAI semantic conventions release](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0) changed cache fields and workflow span definitions. [OpenInference announced dual emission](https://openinf.dev/news/js-genai-semconv.html) around the same time. Both ecosystems surface a need for comparing before and after behavior during upgrades. The first milestone is a shared offline comparison engine plus a local review interface for ACP and OTLP.

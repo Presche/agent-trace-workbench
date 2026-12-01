@@ -2,12 +2,14 @@
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { compareTraces, DEFAULT_POLICY, MAX_INPUT_BYTES, normalizeTrace, selectGroup } from './workbench.mjs';
+import { formatHandoff, summarizeRun } from './review.mjs';
 import { startServer } from './server.mjs';
 
 const usage = `Agent Trace Workbench (requires Node.js 22+)
 
   node src/cli.mjs serve [--port 0]
   node src/cli.mjs inspect CAPTURE [--group ID] [--json]
+  node src/cli.mjs review CAPTURE [--group ID] [--json]
   node src/cli.mjs compare BASELINE CANDIDATE [--baseline-group ID] [--candidate-group ID]
     [--max-increase-ms 100] [--max-increase-percent 25] [--json]
 
@@ -71,6 +73,7 @@ const help = { type: 'boolean', short: 'h' };
 const commands = {
   serve: { 'port': string, help },
   inspect: { 'group': string, json, help },
+  review: { 'group': string, json, help },
   compare: {
     'baseline-group': string, 'candidate-group': string, 'max-increase-ms': string,
     'max-increase-percent': string, json, help,
@@ -112,6 +115,14 @@ async function main([command, ...args]) {
       printDiagnostics(selected.diagnostics, '');
     }
     return selected.diagnostics.some(item => item.severity === 'error') ? 2 : 0;
+  }
+
+  if (command === 'review' && positionals.length === 1) {
+    const trace = await readCapture(positionals[0]);
+    const selected = comparisonGroup(trace, values.group);
+    const summary = summarizeRun(selected.format, selected.groups[0], selected.diagnostics);
+    console.log(values.json ? JSON.stringify(summary, null, 2) : formatHandoff(summary).trimEnd());
+    return summary.outcome === 'invalid' ? 2 : 0;
   }
 
   if (command === 'compare' && positionals.length === 2) {

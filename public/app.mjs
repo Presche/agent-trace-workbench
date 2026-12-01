@@ -1,9 +1,10 @@
 import { MAX_INPUT_BYTES, compareTraces, normalizeTrace } from '/src/workbench.mjs';
+import { formatHandoff, summarizeRun } from '/src/review.mjs';
 
 const element = (id) => document.getElementById(id);
 const sides = ['baseline', 'candidate'];
 const titles = { baseline: 'Baseline', candidate: 'Candidate' };
-const formatLabels = { acp: 'ACP', otlp: 'OTLP' };
+const formatLabels = { acp: 'ACP', codex: 'Codex CLI', otlp: 'OTLP' };
 const pageSize = 50;
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 3 });
 const state = {
@@ -73,11 +74,11 @@ function renderRun(side) {
   controls.card.classList.toggle('is-loaded', Boolean(run));
   controls.clear.hidden = !run && !state.loadNotes[side];
   controls.zone.querySelector('.drop-icon').textContent = run ? '✓' : '+';
-  controls.filename.textContent = run?.name ?? 'Choose ' + side + ' capture';
+  controls.filename.textContent = run?.name ?? (side === 'baseline' ? 'Choose a run file' : 'Choose a second run');
   controls.filename.title = run?.name ?? '';
   controls.fileinfo.textContent = group
     ? formatLabels[run.trace.format] + ' · ' + number.format(group.steps.length) + ' steps · choose to replace'
-    : 'or drop an ACP JSONL or OTLP JSON file';
+    : 'Drop a Codex, ACP, or OTLP file';
   controls.field.hidden = !run || run.trace.groups.length < 2;
   controls.select.replaceChildren(...(run?.trace.groups ?? []).map((item, index) => {
     const option = node('option', item.label + ' · ' + item.steps.length + ' steps');
@@ -85,6 +86,51 @@ function renderRun(side) {
     return option;
   }));
   if (run) controls.select.value = String(run.groupIndex);
+}
+
+function renderRunReview() {
+  const overview = element('run-review');
+  const populated = sides.filter((side) => selectedGroup(side));
+  overview.hidden = populated.length === 0;
+  element('review-cards').replaceChildren(...populated.map((side) => {
+    const { trace } = state.runs[side];
+    const group = selectedGroup(side);
+    const summary = summarizeRun(trace.format, group, trace.diagnostics);
+    const card = node('article', null, 'review-card');
+    const heading = node('div', null, 'review-heading');
+    const name = titles[side] + ' · ' + formatLabels[trace.format] + ' · ' + group.label;
+    heading.append(node('h3', name), node('span', summary.outcomeLabel, 'review-outcome ' + summary.outcome));
+    const counts = node('p', [
+      number.format(summary.counts.successful) + ' successful',
+      number.format(summary.counts.failed) + ' failed',
+      number.format(summary.counts.pending) + ' awaiting an outcome',
+    ].join(' · '), 'review-counts');
+    const list = node('dl', null, 'review-evidence');
+    for (const [title, finding] of [
+      ['First observed failure', summary.firstFailure],
+      ['Last successful step', summary.lastSuccess],
+    ]) {
+      if (!finding) continue;
+      const row = node('dd');
+      const original = group.steps.find((step) => step.id === finding.id);
+      row.append(action(finding.label, () => selectStep(side, original, true)));
+      if (Number.isInteger(finding.line)) row.append(node('span', 'Line ' + finding.line, 'review-location'));
+      if (Number.isInteger(finding.exitCode)) row.append(node('span', 'Exit code ' + finding.exitCode, 'review-location'));
+      list.append(node('dt', title), row);
+    }
+
+    if (summary.usage.inputTokens !== undefined && summary.usage.outputTokens !== undefined) {
+      list.append(node('dt', 'Last reported usage'), node('dd',
+        number.format(summary.usage.inputTokens) + ' input · ' + number.format(summary.usage.outputTokens) + ' output tokens'));
+    }
+    const handoff = action('Download handoff', () => downloadFile(formatHandoff(summary),
+      'text/markdown', 'agent-run-handoff.md'));
+    handoff.setAttribute('aria-label', 'Download handoff for ' + titles[side].toLowerCase());
+    card.append(heading, counts);
+    if (list.children.length) card.append(list);
+    card.append(handoff);
+    return card;
+  }));
 }
 
 function changeSettings() {
@@ -192,10 +238,14 @@ function renderInspector(side, group) {
     ['Run', titles[side]],
     ['Kind', step.kind],
     ['State', step.state],
-    ['Start', time(step.startMs)],
-    ['Duration', time(step.durationMs)],
   ];
+  if (state.runs[side].trace.format === 'codex') {
+    if (Number.isInteger(step.details?.exitCode)) values.push(['Exit code', step.details.exitCode]);
+  } else {
+    values.push(['Start', time(step.startMs)], ['Duration', time(step.durationMs)]);
+  }
   if (Number.isInteger(step.line)) values.push(['Capture line', step.line]);
+  if (Number.isInteger(step.endLine) && step.endLine !== step.line) values.push(['Outcome line', step.endLine]);
   if (parent) values.push(['Parent step', parent.label]);
   const metadata = node('dl');
   for (const [term, value] of values) metadata.append(node('dt', term), node('dd', value));
@@ -213,6 +263,9 @@ function renderTimeline(keepFocusId = null) {
   const group = selectedGroup(side);
   element('timeline').hidden = !group;
   if (!group) return;
+  const lineBased = state.runs[side].trace.format === 'codex';
+  element('step-start-heading').textContent = lineBased ? 'Line' : 'Start';
+  element('step-duration-heading').textContent = lineBased ? 'Exit code' : 'Duration';
   const filter = element('step-filter').value;
   const query = element('step-query').value.trim().toLowerCase();
   const steps = group.steps.filter((step) =>
@@ -245,8 +298,9 @@ function renderTimeline(keepFocusId = null) {
       marker.setAttribute('aria-hidden', 'true');
       duration.append(marker);
     }
-    duration.append(document.createTextNode(time(step.durationMs)));
-    row.append(label, phase, node('td', time(step.startMs), 'numeric-cell'), duration);
+    duration.append(document.createTextNode(lineBased ? String(step.details?.exitCode ?? '—') : time(step.durationMs)));
+    const start = lineBased ? String(step.endLine ?? step.line ?? '—') : time(step.startMs);
+    row.append(label, phase, node('td', start, 'numeric-cell'), duration);
     return row;
   });
   element('step-rows').replaceChildren(...rows);
@@ -269,18 +323,23 @@ function selectStep(side, step, jump = false) {
 function refreshAnalysis() {
   state.comparison = null;
   state.policy = changeSettings();
+  renderRunReview();
   renderTimeline();
   renderDiagnostics();
+  const both = sides.every((side) => selectedGroup(side));
+  const sameFormat = both && state.runs.baseline.trace.format === state.runs.candidate.trace.format;
+  element('policy').hidden = !sameFormat;
   if (state.demoRequest) {
     status('Loading sample captures…');
   } else if (sides.some((side) => state.loadNotes[side])) {
     const note = sides.filter((side) => state.loadNotes[side])
       .map((side) => titles[side] + ' · ' + state.loadNotes[side]).join('  ');
     status(note, !note.includes('Reading capture…'));
-  } else if (sides.some((side) => !selectedGroup(side))) {
-    status('Add two captures of the same format to compare them.');
-  } else if (state.runs.baseline.trace.format !== state.runs.candidate.trace.format) {
-    status('Choose two ACP captures or two OTLP captures to run a comparison.', true);
+  } else if (!both) {
+    const hasRun = sides.some((side) => selectedGroup(side));
+    status(hasRun ? 'Add a second run of the same format to compare.' : 'Open a run file or try the Codex sample.');
+  } else if (!sameFormat) {
+    status('Choose two runs of the same format to compare.', true);
   } else if (!state.policy) {
     status('Enter a non-negative number for each latency threshold.', true);
   } else {
@@ -353,8 +412,9 @@ async function sample(format) {
   }
   refreshAnalysis();
   try {
-    const extension = format === 'acp' ? 'jsonl' : 'json';
-    const runs = await Promise.all(sides.map(async (side) => {
+    const extension = format === 'otlp' ? 'json' : 'jsonl';
+    const fixtureSides = format === 'codex' ? ['candidate'] : sides;
+    const runs = await Promise.all(fixtureSides.map(async (side) => {
       const name = format + '-' + side + '.' + extension;
       const response = await fetch('/fixtures/' + name, { signal: controller.signal });
       if (!response.ok) throw new Error('The sample capture could not be loaded.');
@@ -363,9 +423,9 @@ async function sample(format) {
       return { name, trace, groupIndex: 0 };
     }));
     if (state.demoRequest !== controller) return;
-    state.runs = { baseline: runs[0], candidate: runs[1] };
+    state.runs = { baseline: runs[0], candidate: runs[1] ?? null };
     restartViews();
-    element('timeline-side').value = 'candidate';
+    element('timeline-side').value = runs[1] ? 'candidate' : 'baseline';
     element('step-filter').value = 'all';
     element('step-query').value = '';
     element('change-filter').value = 'all';
@@ -388,11 +448,16 @@ async function sample(format) {
 
 function downloadReport() {
   if (!state.comparison) return;
-  const blob = new Blob([JSON.stringify(state.comparison, null, 2) + '\n'], { type: 'application/json' });
+  downloadFile(JSON.stringify(state.comparison, null, 2) + '\n', 'application/json',
+    'agent-trace-' + state.comparison.format + '-report.json');
+}
+
+function downloadFile(content, type, filename) {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const link = node('a');
   link.href = url;
-  link.download = 'agent-trace-' + state.comparison.format + '-report.json';
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();

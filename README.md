@@ -1,7 +1,8 @@
 # Agent Trace Workbench
 
-Compare Agent runs before and after an SDK, tool, or adapter update. Load two captures in a local browser to inspect the timeline, review changes and export the comparison. Run the same rules in CI.
+See where an agent run failed and what finished before you pick it back up. Open one run for a summary or add a second run to compare behavior after an SDK, tool, or adapter update. Run the same review and comparison from a terminal or in CI.
 
+- Codex CLI run files show turns, command outcomes, reported usage, and file-change counts.
 - ACP captures expose request outcomes, tool transitions, connection changes and replay markers.
 - OTLP traces expose span parentage, outcomes, elapsed time and an allowlist of inference token counts.
 - The browser reads captures locally. The server binds to loopback and serves the application and demo fixtures.
@@ -15,17 +16,18 @@ npm test
 npm start
 ```
 
-Open the loopback URL printed by the server. Choose **ACP session** or **OTLP trace** under **Try a sample**, or select your own two captures. Pick a session or trace on each side when the file has multiple groups. Use the comparison view to inspect a change on the timeline or download a JSON report.
+Open the loopback URL printed by the server. Choose **Codex run** under **Try a sample** to see a completed turn with a failed command. The overview links to the first recorded failure, shows the last successful step and exports a Markdown handoff. A capture that stops before a terminal event is marked incomplete. Add a second run of the same format to inspect comparison changes or download a JSON report.
 
 ## Use in CI
 
 ```sh
 node src/cli.mjs inspect fixtures/acp-baseline.jsonl
+node src/cli.mjs review fixtures/codex-candidate.jsonl
 node src/cli.mjs compare fixtures/acp-baseline.jsonl fixtures/acp-candidate.jsonl
 node src/cli.mjs compare fixtures/otlp-baseline.json fixtures/otlp-candidate.json --json
 ```
 
-Both example comparisons exit 1. The ACP candidate takes 200 ms longer to acknowledge a prompt, reports a failed tool and drops a replay marker. The OTLP candidate adds a successful tool and regresses two durations and one tool outcome. Comparing a fixture to itself exits 0.
+Both example comparisons exit 1. The ACP candidate takes 200 ms longer to acknowledge a prompt, reports a failed tool and drops a replay marker. The OTLP candidate adds a successful tool and regresses two durations and one tool outcome. Comparing a fixture to itself exits 0. `review` exits 0 when a summary can be produced, including a summary of a failed run. Use `compare` to enforce a regression policy.
 
 | Exit | Meaning |
 | --- | --- |
@@ -36,6 +38,18 @@ Both example comparisons exit 1. The ACP candidate takes 200 ms longer to acknow
 Set `--max-increase-ms` and `--max-increase-percent` to change the default latency limits of 100 ms and 25%. A regression must exceed both limits. A positive increase over a zero-duration baseline has unbounded relative growth. Use `--baseline-group` and `--candidate-group` with identifiers from `inspect` for multi-group files.
 
 ## Input formats
+
+### Codex CLI JSONL
+
+Use the event stream from [Codex non-interactive mode](https://developers.openai.com/codex/noninteractive). Run the command in the project you want to review and open the resulting `run.jsonl`. PowerShell writes UTF-8 explicitly.
+
+```powershell
+codex exec --json "Summarize this repository." | Set-Content -Encoding utf8 run.jsonl
+```
+
+On macOS or Linux, use `codex exec --json "Summarize this repository." > run.jsonl`. The workbench reads only the files you select. This importer expects the `codex exec --json` event stream. The Codex app's stored conversation format is a separate input format.
+
+When a command fails and Codex still completes the turn, the overview preserves both outcomes. It lists the relevant event line and exit code if available. Token counts reflect the usage reported at the last completed turn. Dedicated Codex fixtures are synthetic and follow the [upstream event](https://github.com/openai/codex/blob/main/sdk/typescript/src/events.ts) and [item](https://github.com/openai/codex/blob/main/sdk/typescript/src/items.ts) definitions.
 
 ### ACP JSONL
 
@@ -63,7 +77,7 @@ Match captures of the same format by parent, kind, allowlisted label, direction 
 
 The gate fails on missing baseline steps, new failed or unanswered steps, a matched step becoming failed or newly unanswered, ACP relative-order changes, or a duration increase over both limits. Added healthy steps and structural metadata changes are visible in the report. Capture diagnostics accompany the results.
 
-The report includes generated identifiers, relative times, observed outcomes, selected numeric fields and ACP line numbers. Raw prompts, tool arguments and output, trace IDs, paths, arbitrary span names, and arbitrary attribute values are excluded. Local file names can be displayed in the browser. Original capture files retain whatever data the recorder collected.
+The comparison report and handoff use generated identifiers or fixed labels, observed outcomes, and selected numeric fields. Comparison reports include relative times when available and source lines for ACP and Codex. Raw prompts, commands, tool arguments and output, trace IDs, paths, arbitrary span names, and arbitrary attribute values are excluded. Local file names can be displayed in the browser. Original capture files retain whatever data the recorder collected.
 
 Input limit is 10 MiB per capture. ACP supports up to 40,000 rows and 40,000 normalized steps. OTLP supports up to 20,000 spans.
 
@@ -81,7 +95,7 @@ The Windows run captured 24 rows for persisted reconnect, 45 for healthy child r
 
 | Milestone | Deliverable |
 | --- | --- |
-| Local comparison | ACP and OTLP import, timeline, structural comparison, privacy-filtered artifact and CI gate |
+| Local review and comparison | Codex, ACP and OTLP import, single-run overview and handoff, timeline, structural comparison and CI gate |
 | Repeatable capture | Purpose-built ACP recorder, comparison presets and independently reproducible fixtures from multiple adapters |
 | Telemetry migration | Compare paired exports of the same run, track field provenance, validate token totals and test Collector transformations |
 | Run collections | Saved baselines, reproducible batches and reviewable CI artifacts that summarize recurring regressions |

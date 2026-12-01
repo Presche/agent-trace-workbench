@@ -1,9 +1,9 @@
 {
   "name": "agent-trace-workbench",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Local-first ACP and OTLP trace regression workbench",
+  "description": "Local review and regression comparison for Codex, ACP, and OTLP runs",
   "license": "MIT",
   "engines": { "node": ">=22" },
   "scripts": {

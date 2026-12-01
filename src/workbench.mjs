@@ -1,11 +1,26 @@
 import { parseAcp } from './acp.mjs';
+import { isCodexEvent, parseCodex } from './codex.mjs';
 import { parseOtlp } from './otlp.mjs';
 
 export const MAX_INPUT_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_POLICY = Object.freeze({ maxIncreaseMs: 100, maxIncreasePercent: 25 });
 
+function parseLines(source) {
+  const firstLine = source.trimStart().split('\n', 1)[0];
+  let event;
+  try {
+    event = JSON.parse(firstLine);
+  } catch {
+    return parseAcp(source);
+  }
+  if (event?.type === 'session_meta') {
+    throw new Error('This is a Codex conversation history. Open a file from codex exec --json to review it in this version.');
+  }
+  return isCodexEvent(event) ? parseCodex(source) : parseAcp(source);
+}
+
 export function normalizeTrace(text) {
-  if (typeof text !== 'string' || !text.trim()) throw new Error('Provide an ACP JSONL or OTLP JSON capture.');
+  if (typeof text !== 'string' || !text.trim()) throw new Error('Provide a Codex, ACP, or OTLP run file.');
   if (text.length > MAX_INPUT_BYTES || new TextEncoder().encode(text).length > MAX_INPUT_BYTES) {
     throw new Error('Capture exceeds the 10 MiB limit.');
   }
@@ -17,11 +32,13 @@ export function normalizeTrace(text) {
     if (/^\s*\[/.test(source) || /^\s*\{\s*"resourceSpans"\s*:/.test(source)) {
       throw new Error('Malformed OTLP JSON capture.');
     }
-    return parseAcp(source);
+    return parseLines(source);
   }
   if (value && typeof value === 'object' && Object.hasOwn(value, 'resourceSpans')) return parseOtlp(value);
   if (value && typeof value === 'object' && Object.hasOwn(value, 'connection')) return parseAcp(source);
-  throw new Error('Unsupported capture. Use ACP capture envelopes or OTLP/HTTP JSON resourceSpans.');
+  if (isCodexEvent(value)) return parseCodex(source);
+  if (value?.type === 'session_meta') return parseLines(source);
+  throw new Error('Unsupported run file. Use Codex CLI JSONL, ACP JSONL, or an OTLP/HTTP JSON trace.');
 }
 
 export function selectGroup(trace, id) {
