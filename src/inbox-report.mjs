@@ -1,11 +1,14 @@
 import { snapshotFacts } from './review.mjs';
+import { collectionTranslator } from './collection-language.mjs';
 
 const formats = new Map([
   ['codex', 'Codex CLI'], ['codex-history', 'Codex session'], ['acp', 'ACP'], ['otlp', 'OpenTelemetry'],
   ['t3-snapshot', 'T3 Code snapshot'],
 ]);
 const categories = [
-  ['attention', 'Runs needing attention'], ['unreadable', 'Files needing review'], ['other', 'Other runs'],
+  ['attention', 'Runs needing attention', '需要检查的运行'],
+  ['unreadable', 'Files needing review', '需要检查的文件'],
+  ['other', 'Other runs', '其他运行'],
 ];
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const integer = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : '0';
@@ -15,52 +18,65 @@ function text(value) {
     .replace(/[&<>"']/g, character => entities[character]);
 }
 
-function evidence(step) {
-  if (!step) return 'None recorded';
-  const parts = ['<bdi>' + text(step.label) + '</bdi>'];
-  if (Number.isSafeInteger(step.line) && step.line > 0) parts.push('line ' + step.line);
-  if (Number.isSafeInteger(step.exitCode)) parts.push('exit code ' + step.exitCode);
+function evidence(step, translator, phrase) {
+  if (!step) return phrase('None recorded', '无相关记录');
+  const parts = ['<bdi>' + text(translator.step(step.label)) + '</bdi>'];
+  if (Number.isSafeInteger(step.line) && step.line > 0) parts.push(phrase('line ' + step.line, '第 ' + step.line + ' 行'));
+  if (Number.isSafeInteger(step.exitCode)) parts.push(phrase('exit code ' + step.exitCode, '退出码 ' + step.exitCode));
   return parts.join(' · ');
 }
 
-function renderRow(row) {
+function renderRow(row, translator, phrase) {
   const filename = String(row.name).split(/[\\/]/).pop();
   const { summary } = row;
-  const source = 'File ' + integer(row.fileIndex + 1) + ' · <bdi>' + text(filename) + '</bdi>';
+  const number = integer(row.fileIndex + 1);
+  const source = phrase('File ' + number, '文件 ' + number) + ' · <bdi>' + text(filename) + '</bdi>';
   if (!summary) {
-    const label = row.reason === 'group-limit' ? 'Group limit reached' : 'Capture could not be fully reviewed';
-    const advice = row.reason === 'group-limit' ? 'Review this file separately or split it into smaller captures.'
-      : 'Check the original capture for a read or format error. Other groups from this file may still be listed.';
+    const label = row.reason === 'group-limit' ? phrase('Group limit reached', '已达到分组上限')
+      : phrase('Capture could not be fully reviewed', '无法完整审阅记录');
+    const advice = row.reason === 'group-limit'
+      ? phrase('Review this file separately or split it into smaller captures.', '请单独查看此文件，或将其拆成较小的记录。')
+      : phrase('Check the original capture for a read or format error. Other groups from this file may still be listed.',
+        '请检查原文件能否读取、格式是否正确。此文件中可读取的其他组仍会显示。');
     return '<details><summary><span>' + source + '</span><strong>' + label + '</strong></summary><p>' + advice + '</p></details>';
   }
   const { counts } = summary;
-  const label = formats.get(summary.format) ?? 'Capture';
-  const heading = '<details><summary><span>' + source + ' · ' + label + ' · <bdi>' + text(row.groupLabel) + '</bdi></span>' +
-    '<strong>' + text(summary.outcomeLabel) + '</strong></summary>';
+  const label = summary.format === 't3-snapshot' ? phrase('T3 Code snapshot', 'T3 Code 快照')
+    : (formats.get(summary.format) ?? phrase('Capture', '运行记录'));
+  const heading = '<details><summary><span>' + source + ' · ' + label + ' · <bdi>' +
+    text(translator.group(row.groupLabel)) + '</bdi></span><strong>' + text(translator.outcome(summary)) + '</strong></summary>';
   if (summary.format === 't3-snapshot') {
-    return heading + '<dl>' + snapshotFacts(summary).map(([name, value]) =>
+    return heading + '<dl>' + translator.snapshotFacts(snapshotFacts(summary)).map(([name, value]) =>
       '<dt>' + text(name) + '</dt><dd>' + text(value) + '</dd>').join('') + '</dl></details>';
   }
+  const [steps, failed, pending] = [counts.steps, counts.failed, counts.pending].map(integer);
   return heading +
-    '<p>' + integer(counts.steps) + ' recorded steps · ' + integer(counts.failed) + ' failed · ' +
-    integer(counts.pending) + ' pending</p><dl><dt>First observed failure</dt><dd>' + evidence(summary.firstFailure) +
-    '</dd><dt>Last successful step</dt><dd>' + evidence(summary.lastSuccess) + '</dd></dl></details>';
+    '<p>' + phrase(steps + ' recorded steps · ' + failed + ' failed · ' + pending + ' pending',
+      '记录 ' + steps + ' 步 · 失败 ' + failed + ' 步 · ' + pending + ' 步未记录结果') + '</p><dl><dt>' +
+    phrase('First observed failure', '首次记录的失败') + '</dt><dd>' + evidence(summary.firstFailure, translator, phrase) +
+    '</dd><dt>' + phrase('Last successful step', '最后一个成功步骤') + '</dt><dd>' +
+    evidence(summary.lastSuccess, translator, phrase) + '</dd></dl></details>';
 }
 
 /** Render only named fields from the normalized collection report. No raw capture is needed. */
-export function renderInboxReport({ counts, rows }) {
-  const sections = categories.map(([category, heading]) => {
+export function renderInboxReport({ counts, rows }, { language } = {}) {
+  const chinese = language === 'zh-CN';
+  const phrase = (english, translated) => chinese ? translated : english;
+  const translator = collectionTranslator(chinese ? 'zh-CN' : 'en');
+  const title = phrase('Run collection handoff', '运行交接报告');
+  const sections = categories.map(([category, heading, translated]) => {
     const entries = rows.filter(row => row.category === category);
     if (!entries.length) return '';
-    return '<section class="' + category + '"><h2>' + heading + ' <small>(' + entries.length +
-      ')</small></h2>' + entries.map(renderRow).join('\n') + '</section>';
+    return '<section class="' + category + '"><h2>' + phrase(heading, translated) + ' <small>(' + entries.length +
+      ')</small></h2>' + entries.map(row => renderRow(row, translator, phrase)).join('\n') + '</section>';
   });
-  const metrics = [['Files', counts.files], ['Runs', counts.runs], ['Need attention', counts.attention],
-    ['Other runs', counts.other], ['Files needing review', counts.unreadable]];
+  const metrics = [['Files', '文件', counts.files], ['Runs', '运行', counts.runs],
+    ['Need attention', '需要检查', counts.attention], ['Other runs', '其他运行', counts.other],
+    ['Files needing review', '需要检查的文件', counts.unreadable]];
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${chinese ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Run collection handoff · Agent Trace Workbench</title>
+<title>${title} · Agent Trace Workbench</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#1c2c3a;background:#f5f7fa;font:1rem/1.5 system-ui,sans-serif}
 main{max-width:64rem;margin:auto;padding:clamp(1rem,4vw,3rem)}h1{margin:0;line-height:1.15;font-size:clamp(1.8rem,5vw,2.8rem)}
@@ -73,8 +89,8 @@ summary{cursor:pointer}summary:focus-visible{outline:2px solid #1554a3;outline-o
 @media print{body{background:white}main{max-width:none;padding:0}details{break-inside:avoid}h2{break-after:avoid}
 details::details-content{display:block;content-visibility:visible}}
 </style></head><body><main>
-<h1>Run collection handoff</h1><p>Open a result to review the evidence recorded in the selected file.</p>
-<dl class="counts">${metrics.map(([label,n]) => '<div><dt>' + label + '</dt><dd>' + integer(n) + '</dd></div>').join('')}</dl>
-${rows.length ? sections.join('\n') : '<p>No captures in this collection.</p>'}
+<h1>${title}</h1><p>${phrase('Open a result to review the evidence recorded in the selected file.', '展开结果查看文件中已记录的证据。')}</p>
+<dl class="counts">${metrics.map(([label, translated, n]) => '<div><dt>' + phrase(label, translated) + '</dt><dd>' + integer(n) + '</dd></div>').join('')}</dl>
+${rows.length ? sections.join('\n') : '<p>' + phrase('No captures in this collection.', '报告中没有运行记录。') + '</p>'}
 </main></body></html>\n`;
 }

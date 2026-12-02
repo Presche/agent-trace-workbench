@@ -1,10 +1,15 @@
 # Agent Trace Workbench
 
+English · [简体中文](README.zh-CN.md)
+
 See where an agent run failed and what finished before you pick it back up. Open one run for a summary or add a second run to compare behavior after an SDK, tool, or adapter update. Run the same review and comparison from a terminal or in CI.
+
+**[Download the offline run inbox](https://github.com/Presche/agent-trace-workbench/raw/refs/heads/main/offline/run-inbox.html)** and open the saved HTML in Edge or Chrome. The inbox and its downloadable handoffs are available in English and Simplified Chinese. Choose **Try a sample collection** to see a failed command, or drop in your own saved runs. The inbox works without installing Node.js, starting a server or connecting to the internet.
 
 - Codex session files and CLI run files show recorded turns and command outcomes.
 - ACP captures expose request outcomes, tool transitions, connection changes and replay markers.
 - OTLP traces expose span parentage, outcomes, elapsed time and an allowlist of inference token counts.
+- T3 Code thread snapshots show the recorded state and pending requests at export time.
 - The browser reads captures locally. The server binds to loopback and serves the application and demo fixtures.
 
 To review the web app an agent built, [Preview Handoff](experiments/preview-handoff/) compares two static builds in a local browser and exports one offline report with screenshots and highlighted changes.
@@ -24,11 +29,17 @@ Open the loopback URL printed by the server. Choose **Codex session** under **Tr
 
 ### Pick up work across several sessions
 
-Choose **Review a collection of runs** on the home page, or visit `/collection.html` on the same local server. Select up to 32 saved Codex, ACP or OpenTelemetry captures. Files can use different formats, and one file can contain several runs. The inbox puts runs with recorded failures or unfinished work near the top. Search the filename or group to find a session, then expand it to see the first recorded failure, the last successful step and a downloadable Markdown handoff.
+Open the offline inbox, or choose **Review a collection of runs** on the local server's home page. Select up to 32 saved Codex, ACP, OpenTelemetry or T3 Code files. You can mix formats, and one capture can contain several runs. Filter by recorded failure, waiting, active at export, finished, stopped, unclear or unreadable. Only an explicit T3 Code snapshot can tell the inbox that the thread was active or waiting when it was exported. Search by filename or group and expand the row for evidence and a Markdown handoff.
 
 Choose **Inspect steps** to open the selected run at its first recorded failure. Page through 40 steps at a time to see what happened before and after it. When the capture records a source line or exit code, the timeline includes it. Each step uses the reader's normalized activity label. Close the timeline to return to the same collection.
 
-**Download collection report** saves the full collection as a standalone HTML file. A teammate can open it offline and expand the summarized evidence for each run. Review the filenames and group labels before sharing. A search or status filter affects only the on-screen list.
+![Simplified Chinese offline inbox with sample run evidence](docs/run-inbox-preview.png)
+
+**Download collection report** saves the full collection as a standalone HTML file. To share only particular runs, expand each row, add it to the report and download the selection. Selections persist while you search and filter. A teammate can open the report offline and expand the evidence. Review the included filenames and group names before sharing.
+
+[Market comparison and scope](docs/product-research.zh-CN.md) (Simplified Chinese).
+
+To rebuild the downloadable inbox from this checkout, run `npm run build:inbox`. Open `offline/run-inbox.html` directly from disk. The parser, background worker, styles and demo files are included in that one file.
 
 You can run the same review in a terminal:
 

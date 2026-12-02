@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, collectRuns, createRunCollection } from '../src/collection.mjs';
+import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, classifyRun, collectRuns, createRunCollection,
+  selectReportRows } from '../src/collection.mjs';
 import { summarizeRun } from '../src/review.mjs';
 import { normalizeTrace } from '../src/workbench.mjs';
 
@@ -12,6 +13,40 @@ function codex(outcomes) {
   }
   return normalizeTrace(events.map(event => JSON.stringify(event)).join('\n'));
 }
+
+test('triage distinguishes state at export from incomplete or unreadable evidence', () => {
+  const base = {
+    thread: { threadId: 't', projectId: 'p', providerInstanceId: 'a', latestRunId: null,
+      runCount: 1, itemCount: 1, pendingRequestCount: 0 },
+    messages: [], error: null,
+  };
+  const cases = [
+    ['running', 0, 'recorded-active'], ['queued', 0, 'recorded-active'], ['waiting', 0, 'waiting'],
+    ['running', 1, 'waiting'], ['completed', 0, 'finished'], ['idle', 0, 'unclear'],
+    ['cancelled', 0, 'stopped'], ['failed', 1, 'failed'], ['unsupported', 3, 'unclear'],
+  ];
+  for (const [status, pendingRequestCount, category] of cases) {
+    const trace = normalizeTrace(JSON.stringify({ ...base, thread: { ...base.thread, status, pendingRequestCount } }));
+    const { rows: [row] } = collectRuns([{ name: 'snapshot.json', trace }]);
+    assert.equal(classifyRun(row.summary), category, status);
+  }
+  const events = codex(['turn.completed', null, 'turn.failed']);
+  const { rows } = collectRuns([{ name: 'events.jsonl', trace: events }, { error: true }]);
+  assert.deepEqual(rows.map(row => classifyRun(row.summary)), ['failed', 'unclear', 'unreadable', 'finished']);
+});
+
+test('a selected report counts only included evidence, including a single source with multiple runs', () => {
+  const trace = codex(['turn.completed', 'turn.failed', null]);
+  const report = collectRuns([{ name: 'selected.jsonl', trace }, { name: 'private-unselected.json', error: true }]);
+  assert.deepEqual(selectReportRows(report, [1, 0, 1, 50]), {
+    counts: { files: 1, runs: 2, attention: 2, other: 0, unreadable: 0 },
+    rows: report.rows.slice(0, 2),
+  });
+  assert.deepEqual(selectReportRows(report, new Set([2])), {
+    counts: { files: 1, runs: 0, attention: 0, other: 0, unreadable: 1 },
+    rows: [{ ...report.rows[2], fileIndex: 0 }],
+  });
+});
 
 test('same-name captures stay independent and observed failures precede incomplete runs', () => {
   const first = codex(['turn.completed', null, 'turn.failed']);

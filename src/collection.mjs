@@ -5,6 +5,38 @@ export const MAX_COLLECTION_GROUPS = 20_000;
 const limitMessage = 'Select up to 32 capture files.';
 const formats = new Set(['codex', 'codex-history', 'acp', 'otlp', 't3-snapshot']);
 const ordinaryOutcomes = new Set(['finished', 'observed', 'snapshot']);
+const activeSnapshotStates = new Set(['preparing', 'queued', 'starting', 'running']);
+
+// Classify the evidence in a saved capture. Even a running T3 thread may have
+// moved on since export, and a partial trace cannot tell us if anything is live.
+export function classifyRun(summary) {
+  if (!summary) return 'unreadable';
+  if (summary.outcome === 'invalid') return 'unclear';
+  if (summary.format === 't3-snapshot') {
+    if (summary.outcome === 'snapshotError') return 'failed';
+    if (summary.outcome === 'snapshotWaiting' || summary.outcome === 'snapshotRequests') return 'waiting';
+    if (summary.outcome === 'snapshotStopped') return 'stopped';
+    if (summary.snapshot.status === 'completed') return 'finished';
+    return activeSnapshotStates.has(summary.snapshot.status) ? 'recorded-active' : 'unclear';
+  }
+  if (summary.outcome === 'failed' || summary.counts.failed > 0) return 'failed';
+  if (summary.outcome === 'stopped') return 'stopped';
+  return summary.outcome === 'finished' && !summary.counts.pending ? 'finished' : 'unclear';
+}
+
+export function selectReportRows(report, indices) {
+  const selected = new Set(indices);
+  const included = report.rows.filter((_, index) => selected.has(index));
+  const files = [...new Set(included.map(row => row.fileIndex))].sort((a, b) => a - b);
+  const fileNumbers = new Map(files.map((fileIndex, index) => [fileIndex, index]));
+  const rows = included.map(row => ({ ...row, fileIndex: fileNumbers.get(row.fileIndex) }));
+  const counts = { files: files.length, runs: 0, attention: 0, other: 0, unreadable: 0 };
+  for (const row of rows) {
+    counts[row.category]++;
+    if (row.summary) counts.runs++;
+  }
+  return { counts, rows };
+}
 
 function displayName(name, index) {
   const leaf = typeof name === 'string' ? name.split(/[\\/]/).at(-1) : '';

@@ -12,66 +12,89 @@
   <script type="module" src="/collection.mjs"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to run collection</a>
+  <a class="skip-link" href="#main" data-text="skip">Skip to run collection</a>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Agent Trace <strong>Workbench</strong></span></a>
-      <a class="button button-quiet" href="/">Single-run review</a>
+      <div class="inbox-nav">
+        <a class="button button-quiet" href="/" data-text="single">Single-run review</a>
+        <label class="language-control"><span data-text="language">Language</span>
+          <select id="language"><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option></select>
+        </label>
+      </div>
     </div>
   </header>
   <main id="main" class="workbench collection">
     <section class="intro" aria-labelledby="title">
-      <div><h1 id="title">Review a run collection</h1>
-      <p>Find runs that need attention and hand off their first failure and last successful step.</p></div>
+      <div><h1 id="title" data-text="title">Run inbox</h1>
+      <p data-text="intro">Find failed runs, see who was waiting when the record was saved, and share the evidence.</p></div>
     </section>
-    <section class="import" aria-label="Import captures">
+    <section class="import" aria-label="Import captures" data-label="importLabel">
       <label class="drop-zone" id="drop">
         <input id="files" type="file" multiple accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
         <span class="drop-icon" aria-hidden="true">+</span>
-        <span><strong>Choose or drop run files</strong><small>Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
+        <span><strong data-text="choose">Choose or drop run files</strong><small data-text="limits">Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
       </label>
       <div class="import-actions">
-        <button class="button button-quiet" type="button" id="sample">Try a sample collection</button>
-        <button class="button button-quiet" type="button" id="t3-sample">Try a T3 Code snapshot</button>
-        <button class="button button-quiet" type="button" id="cancel" hidden>Cancel import</button>
+        <button class="button button-quiet" type="button" id="sample" data-text="sample">Try a sample collection</button>
+        <button class="button button-quiet" type="button" id="t3-sample" data-text="sampleT3">Try a T3 Code snapshot</button>
+        <button class="button button-quiet" type="button" id="cancel" data-text="cancel" hidden>Cancel import</button>
       </div>
     </section>
     <p class="status" id="status" role="status" aria-live="polite">Capture files are processed in this browser tab.</p>
-    <noscript><p class="status status-error">Enable JavaScript to review run files.</p></noscript>
+    <noscript><p class="status status-error">Enable JavaScript to review run files. / 请启用 JavaScript 来查看运行记录。</p></noscript>
     <section class="workspace-section" id="results" aria-labelledby="result-title" hidden>
-      <div class="section-heading"><h2 id="result-title">Collection overview</h2></div>
-      <div class="collection-report-action">
-        <button class="button button-quiet" id="export-report" type="button" aria-describedby="export-description">Download collection report</button>
-        <span id="export-description">Includes filenames, group labels and summaries for the entire collection.</span>
+      <div class="section-heading">
+        <h2 id="result-title" data-text="overview">Collection overview</h2>
+        <p class="collection-counts"><span id="count-files">0</span> <span id="unit-files">files</span> ·
+          <span id="count-runs">0</span> <span id="unit-runs">runs</span> ·
+          <span id="count-unreadable">0</span> <span data-text="unreadableUnits">unreadable</span></p>
       </div>
-      <dl class="metrics">
-        <div class="metric"><dt>Input files</dt><dd id="count-files">0</dd></div>
-        <div class="metric"><dt>Runs</dt><dd id="count-runs">0</dd></div>
-        <div class="metric regression"><dt>Need attention</dt><dd id="count-attention">0</dd></div>
-        <div class="metric"><dt>Other runs</dt><dd id="count-other">0</dd></div>
-        <div class="metric"><dt>Unreadable files</dt><dd id="count-unreadable">0</dd></div>
-      </dl>
+      <div class="inbox-states" role="group" aria-label="Filter by recorded state" data-label="stateFilters">
+        <button class="inbox-state" type="button" data-filter="failed" aria-pressed="false"><span data-text="failed">Failed</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="waiting" aria-pressed="false"><span data-text="waiting">Waiting at export</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="recorded-active" aria-pressed="false"><span data-text="recordedActive">Active at export</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="finished" aria-pressed="false"><span data-text="finished">Finished</span><strong>0</strong></button>
+      </div>
+      <p class="inbox-freshness" data-text="freshness">States reflect saved records. Open the original agent for live status or to reply.</p>
+      <div class="collection-report-action">
+        <button class="button button-quiet" id="export-report" type="button" aria-describedby="export-description" data-text="downloadAll">Download full report</button>
+        <button class="button button-quiet" id="export-selected" type="button" aria-describedby="export-description" disabled data-text="downloadSelected">Download selected report</button>
+        <span id="selected-count" role="status"></span>
+        <p id="export-description" data-text="reportDescription">Reports include filenames, group labels, and summaries. Expand an entry to select it for sharing.</p>
+      </div>
       <div class="filters">
-        <label>Find a run<input type="search" id="search" placeholder="Filename, group label or ID" autocomplete="off"></label>
-        <label>Show<select id="filter"><option value="all">All results</option><option value="attention">Needs attention</option><option value="other">Other runs</option><option value="unreadable">Unreadable files</option></select></label>
+        <label><span data-text="find">Find a run</span><input type="search" id="search" placeholder="Filename, group label or ID" data-placeholder="searchPrompt" autocomplete="off"></label>
+        <label><span data-text="show">Show</span>
+          <select id="filter">
+            <option value="all" data-text="all">All results</option>
+            <option value="failed" data-text="failed">Failed</option>
+            <option value="waiting" data-text="waiting">Waiting at export</option>
+            <option value="recorded-active" data-text="recordedActive">Active at export</option>
+            <option value="finished" data-text="finished">Finished</option>
+            <option value="stopped" data-text="stopped">Stopped</option>
+            <option value="unclear" data-text="unclear">State unclear</option>
+            <option value="unreadable" data-text="unreadable">Unreadable</option>
+          </select>
+        </label>
       </div>
       <div id="rows"></div>
       <div class="collection-pager"><span id="range" class="result-count" role="status"></span>
-        <div id="pages" hidden><button class="button button-quiet" id="prev" type="button">Previous</button> <button class="button button-quiet" id="next" type="button">Next</button></div>
+        <div id="pages" hidden><button class="button button-quiet" id="prev" type="button" data-text="previous">Previous</button> <button class="button button-quiet" id="next" type="button" data-text="next">Next</button></div>
       </div>
     </section>
   </main>
   <dialog id="timeline" aria-labelledby="timeline-title" aria-describedby="timeline-group">
     <header class="timeline-header">
       <div><h2 id="timeline-title"></h2><p id="timeline-group"></p></div>
-      <button id="timeline-close" type="button" class="button button-quiet" autofocus>Close steps</button>
+      <button id="timeline-close" type="button" class="button button-quiet" data-text="closeSteps" autofocus>Close steps</button>
     </header>
     <p id="timeline-status" role="status" aria-live="polite"></p>
-    <ol id="timeline-steps" aria-label="Recorded steps" tabindex="0"></ol>
-    <nav class="timeline-nav" aria-label="Step timeline navigation">
-      <button id="timeline-prev" type="button" class="button button-quiet">Previous steps</button>
-      <button id="timeline-next" type="button" class="button button-quiet">Next steps</button>
-      <button id="timeline-failure" type="button" class="button button-quiet">Go to first failure</button>
+    <ol id="timeline-steps" aria-label="Recorded steps" data-label="recordedSteps" tabindex="0"></ol>
+    <nav class="timeline-nav" aria-label="Step timeline navigation" data-label="stepNav">
+      <button id="timeline-prev" type="button" class="button button-quiet" data-text="previousSteps">Previous steps</button>
+      <button id="timeline-next" type="button" class="button button-quiet" data-text="nextSteps">Next steps</button>
+      <button id="timeline-failure" type="button" class="button button-quiet" data-text="firstFailureButton">Go to first failure</button>
     </nav>
   </dialog>
 </body>

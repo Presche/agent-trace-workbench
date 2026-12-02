@@ -1,0 +1,1482 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Review local Codex, ACP and OpenTelemetry captures and T3 Code thread snapshots.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eK32ukYPi5PTvaR3W5MLHDhypkLfOtIC2stXWYDBt6c='; style-src 'sha256-8B/MRqnKqS8vgCslEbVxn9VZSAYm9MTtY/DWIIen5s8='; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Run collection · Agent Trace Workbench</title>
+  <style>:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  --background: #111515;
+  --surface: #181d1e;
+  --elevated: #1e2525;
+  --muted-surface: #141919;
+  --border: #303a38;
+  --border-strong: #495752;
+  --text: #f0f5ef;
+  --muted: #a8b7af;
+  --faint: #899a92;
+  --mint: #91edbd;
+  --amber: #f5c68d;
+  --danger: #ffaaa0;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--background); color: var(--text); }
+button, input, select { font: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .65; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.skip-link { position: fixed; top: .5rem; left: .5rem; z-index: 2; transform: translateY(-180%); padding: .7rem 1rem; border-radius: .4rem; color: #132019; background: var(--mint); }
+.skip-link:focus { transform: none; }
+
+.site-header {
+  border-bottom: 1px solid #2a3632;
+  background: #141a19;
+}
+.header-inner, .workbench { width: min(1280px, calc(100% - 72px)); margin-inline: auto; }
+.header-inner { min-height: 65px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.brand { display: flex; align-items: center; gap: .78rem; font-size: .99rem; white-space: nowrap; }
+.brand strong { color: var(--mint); font-weight: 650; }
+.brand-mark { display: grid; grid-template-columns: repeat(3, 3px); align-items: center; justify-content: center; gap: 3px; width: 2rem; height: 2rem; border: 1px solid #486754; border-radius: .4rem; color: var(--mint); background: #21392c; }
+.brand-mark i { display: block; width: 3px; height: 9px; border-radius: 2px; background: currentColor; }
+.brand-mark i:nth-child(2) { height: 16px; }
+.brand-mark i:nth-child(3) { height: 12px; }
+.local-status { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+.local-status > span { width: 6px; height: 6px; border-radius: 50%; background: var(--mint); }
+
+.workbench { padding-block: 53px 22px; }
+.intro { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 24px; margin-bottom: 28px; }
+h1 { font-size: clamp(2.4rem, 6vw, 4.4rem); font-weight: 660; letter-spacing: -.077em; line-height: .99; }
+.intro p { color: var(--muted); font-size: 1rem; line-height: 1.5; margin-top: 13px; }
+.demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: 1px; }
+.demo-actions > span { color: var(--muted); font: 11px var(--mono); margin-right: 5px; }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: .5em; padding: .51rem .78rem; border: 1px solid var(--border-strong); border-radius: .38rem; line-height: 1.2; min-height: 34px; font-size: .82rem; font-weight: 620; }
+.button-quiet { background: transparent; color: var(--text); }
+.button-quiet:hover:not(:disabled) { background: #293330; border-color: #698377; }
+.button-primary { background: var(--mint); color: #17271d; border-color: var(--mint); }
+.button-primary:hover { background: #b1f7d2; border-color: #b1f7d2; }
+
+.inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.input-card { border: 1px solid var(--border); border-radius: .65rem; border-top: 2px solid var(--tone-dark); background: var(--surface); padding: 15px; }
+.baseline-tone { --tone: var(--mint); --tone-dark: #4b7b62; --tone-panel: #243a30; }
+.candidate-tone { --tone: var(--amber); --tone-dark: #786045; --tone-panel: #3d3021; }
+.card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; }
+.track-mark { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border: 1px solid var(--tone-dark); border-radius: .35rem; flex-shrink: 0; color: var(--tone); background: var(--tone-panel); font: 600 13px var(--mono); }
+.card-header h2, .policy h2 { font-size: .99rem; line-height: 1.3; }
+.card-header p, .policy p { color: var(--muted); margin-top: 3px; font-size: .8rem; line-height: 1.4; }
+.card-header .clear { margin-left: auto; min-height: 29px; padding: .35rem .6rem; }
+.drop-zone { position: relative; min-height: 77px; display: flex; align-items: center; gap: 11px; padding: .8rem 1rem; border: 1px dashed var(--border-strong); border-radius: .4rem; cursor: pointer; background: var(--muted-surface); }
+.drop-zone:hover, .drop-zone:focus-within, .drop-zone.is-dragged { border-color: var(--tone); background: var(--tone-panel); }
+.drop-zone:focus-within { outline: 1px solid var(--tone); outline-offset: 3px; }
+.drop-zone input { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; pointer-events: none; }
+.drop-icon { color: var(--tone); font: 18px var(--mono); border: 1px solid var(--tone-dark); width: 25px; height: 25px; display: grid; place-items: center; border-radius: .28rem; flex-shrink: 0; }
+.drop-zone > span:last-child { min-width: 0; }
+.drop-zone strong { font-size: .88rem; line-height: 1.4; font-weight: 600; display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.drop-zone small { font-size: .78rem; line-height: 1.5; color: var(--muted); display: block; }
+.input-card.is-loaded .drop-zone { border-style: solid; }
+.input-card.is-loaded .drop-icon { border-color: var(--tone); color: var(--tone); }
+.group-field { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; }
+.group-field select { max-width: 66%; }
+
+.capture-help { margin: 11px 0 8px; color: var(--muted); font-size: .8rem; line-height: 1.5; }
+.capture-help summary { width: fit-content; cursor: pointer; color: var(--mint); }
+.capture-help p { margin-top: .55rem; }
+.capture-help pre { overflow-x: auto; padding: .6rem .8rem; margin-block: .55rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--muted-surface); }
+.capture-help code { color: var(--text); font: .78rem var(--mono); }
+
+.policy { display: flex; align-items: center; justify-content: space-between; gap: 13px 24px; margin-block: 12px 8px; border: 1px solid var(--border); border-radius: .48rem; background: var(--muted-surface); padding: .8rem 1rem; }
+.policy-fields { display: flex; flex-wrap: wrap; gap: 12px 18px; }
+label { font-size: .8rem; line-height: 1.4; color: var(--muted); }
+.policy-fields label { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+input:not([type=file]), select { padding: .36rem .55rem; min-height: 31px; border: 1px solid var(--border-strong); border-radius: .3rem; color: var(--text); background: #1b2221; }
+.number-field { display: flex; align-items: center; gap: .44rem; font: 11px var(--mono); color: var(--faint); }
+.number-field input { font-size: .84rem; width: 62px; }
+.number-field input[aria-invalid=true] { border-color: var(--danger); }
+.status { min-height: 1.3rem; color: var(--muted); font-size: .81rem; line-height: 1.5; margin: 0 1px 20px; }
+.status-error { color: var(--danger); }
+
+.workspace-section { background: var(--surface); border: 1px solid var(--border); border-radius: .65rem; overflow: hidden; margin-bottom: 14px; }
+.section-heading { min-height: 60px; padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 11px; border-bottom: 1px solid var(--border); }
+.section-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.section-heading h2 { font-size: 1.17rem; font-weight: 650; letter-spacing: -.023em; }
+.review-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr)); gap: 12px; padding: 12px 15px 15px; }
+.review-card { display: grid; align-content: start; gap: .48rem; padding: .9rem; border: 1px solid var(--border); border-radius: .48rem; background: var(--muted-surface); }
+.review-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.review-heading h3 { font-size: .9rem; }
+.review-outcome { padding: .23rem .45rem; border: 1px solid var(--border-strong); border-radius: .23rem; color: var(--muted); background: var(--elevated); font: 11px var(--mono); }
+.review-outcome.finished { color: var(--mint); border-color: #3b604e; background: #21372c; }
+.review-outcome.failed, .review-outcome.issues, .review-outcome.finishedWithIssues, .review-outcome.invalid { color: var(--danger); border-color: #754941; background: #422a26; }
+.review-outcome.incomplete, .review-outcome.stopped { color: var(--amber); border-color: #745a39; background: #3a2e22; }
+.review-counts, .review-evidence dt { color: var(--muted); }
+.review-counts, .review-evidence, .review-card > .text-button { font-size: .8rem; line-height: 1.5; }
+.review-card > .text-button { width: fit-content; font-weight: 600; }
+.review-evidence { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: .25rem .85rem; }
+.review-evidence dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.review-location { color: var(--faint); font: .71rem var(--mono); }
+.verdict, .badge { display: inline-flex; align-items: center; padding: .23rem .43rem; border: 1px solid var(--border); border-radius: .23rem; background: #222b28; color: var(--muted); text-transform: capitalize; font: 600 10px var(--mono); line-height: 1.25; white-space: nowrap; }
+.badge { margin-right: 5px; }
+.pass, .badge-ok, .badge-added { color: var(--mint); border-color: #3b604e; background: #21372c; }
+.fail, .badge-error, .badge-removed { color: var(--danger); border-color: #754941; background: #422a26; }
+.badge-warning, .badge-pending, .badge-changed { color: var(--amber); border-color: #745a39; background: #3a2e22; }
+.diagnostics ul { list-style: none; margin: 0; padding: 0 15px; }
+.diagnostics li { padding: .55rem 0; border-bottom: 1px solid var(--border); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere; }
+.diagnostics li:last-child { border-bottom: 0; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(93px, 1fr)); border-bottom: 1px solid var(--border); background: var(--muted-surface); }
+.metric { padding: .76rem .94rem .86rem; border-right: 1px solid var(--border); }
+.metric:last-child { border-right: 0; }
+.metric dt { color: var(--muted); font: 11px var(--mono); }
+.metric dd { margin-top: .33rem; font: 600 1.35rem var(--mono); }
+.metric.regression dd { color: var(--danger); }
+.table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: .62rem .94rem; }
+.table-toolbar label, .timeline-filters label { display: flex; align-items: center; gap: 7px; }
+.result-count { color: var(--faint); font: 11px var(--mono); }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; text-align: left; border-collapse: collapse; }
+th { color: var(--muted); font-size: .73rem; font-weight: 600; padding: .56rem .94rem; white-space: nowrap; background: #202827; }
+td { border-bottom: 1px solid #283330; color: var(--muted); padding: .57rem .94rem; font-size: .83rem; line-height: 1.4; }
+tr:hover td { background: #202927; }
+.step-buttons { display: flex; align-content: center; flex-wrap: wrap; gap: 3px 6px; margin-top: 3px; }
+.text-button { padding: 0; border: 0; border-radius: 2px; background: transparent; color: var(--mint); text-align: left; }
+.text-button:hover { text-decoration: underline; }
+.step-buttons .text-button { font-size: .72rem; }
+.step-label { color: var(--text); overflow-wrap: anywhere; }
+.step-subtitle { display: block; color: var(--faint); font: 10px var(--mono); overflow-wrap: anywhere; margin-top: 3px; }
+.reasons { padding-inline-start: 1.1em; margin-block: 0; }
+.numeric-cell { white-space: nowrap; font: 11px var(--mono); }
+.table-pager { display: flex; gap: .5rem; margin: .63rem .94rem; }
+.empty-message { color: var(--muted); font-size: .86rem; padding: 1.1rem .94rem; }
+
+.timeline-filters { display: flex; flex-wrap: wrap; gap: 9px 12px; }
+.timeline-filters input { width: min(125px, 40vw); }
+.timeline-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(255px, .44fr); }
+.timeline-list { min-width: 0; }
+.timeline-list > .result-count { padding: .68rem .94rem; }
+.timeline-list .step-label { min-width: 65px; }
+.step-selected td { background: #25322d; }
+.duration-cell { white-space: nowrap; vertical-align: middle; }
+progress { width: 42px; height: 5px; display: inline-block; vertical-align: .11em; appearance: none; accent-color: var(--mint); margin-right: 5px; }
+progress::-webkit-progress-bar { border-radius: 3px; background: #30403a; }
+progress::-webkit-progress-value { border-radius: 3px; background: #80bd9b; }
+progress::-moz-progress-bar { border-radius: 3px; background: #80bd9b; }
+.import-progress { display: grid; grid-template-columns: max-content minmax(20px, 1fr) 3ch; align-items: center; gap: 10px; margin-top: 10px; }
+.import-progress progress { width: 100%; height: 7px; margin: 0; }
+.import-progress span { color: var(--muted); font: .72rem var(--mono); text-align: right; }
+.inspector { border-left: 1px solid var(--border); padding: 12px .94rem; background: var(--muted-surface); min-width: 0; scroll-margin-top: 1rem; }
+.inspector h3 { font-size: .91rem; margin-bottom: 9px; }
+.inspector .step-label { font-size: .85rem; font-weight: 600; margin-bottom: 9px; }
+.inspector dl { font-size: .78rem; display: grid; grid-template-columns: minmax(57px, max-content) minmax(0, 1fr); gap: 6px 8px; margin-bottom: 8px; }
+.inspector dt, .muted { color: var(--muted); }
+.inspector dd { overflow-wrap: anywhere; }
+.inspector pre { padding: 9px; border: 1px solid var(--border); border-radius: .3rem; background: #131818; font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 19rem; overflow: auto; }
+.muted { font-size: .8rem; }
+.workbench-footer { color: var(--faint); font-size: .76rem; border-top: 1px solid #293835; padding-block: 12px 4px; }
+
+@media (max-width: 860px) {
+  .header-inner, .workbench { width: calc(100% - 42px); }
+  .workbench { padding-top: 38px; }
+  .policy { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 680px) {
+  .header-inner, .workbench { width: calc(100% - 28px); }
+  .header-inner { min-height: 56px; gap: 6px; }
+  .brand { font-size: .91rem; gap: 7px; }
+  .brand-mark { height: 1.7rem; width: 1.7rem; }
+  .local-status { font-size: 10px; }
+  .local-status > span { display: none; }
+  .workbench { padding-top: 29px; }
+  .intro { margin-bottom: 19px; gap: 17px; }
+  .inputs { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .input-card { padding: 11px; }
+  .drop-zone { min-height: 59px; }
+  .policy-fields { gap: 7px 12px; }
+  .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .metric { border-bottom: 1px solid var(--border); }
+  .timeline-body { grid-template-columns: minmax(0, 1fr); }
+  .inspector { border-top: 1px solid var(--border); border-left: 0; }
+  th, td { padding-inline: .65rem; }
+}
+
+.collection{max-width:1100px}.collection .intro{margin-bottom:22px}
+.import{display:flex;align-items:center;gap:16px;padding:14px;border:1px solid var(--border);border-radius:.65rem;background:var(--surface)}
+.import .drop-zone{flex:1;min-width:0;--tone:var(--mint);--tone-dark:#4b7b62;--tone-panel:#243a30}
+.import .drop-zone strong{white-space:normal}.import .drop-zone small{white-space:normal;line-height:1.35}
+.import-actions{display:flex;flex-wrap:wrap;gap:7px}.collection>.status{margin-top:10px}
+.filters{display:flex;align-items:end;gap:12px;padding:14px 16px;background:var(--surface)}
+.filters label{display:grid;gap:4px;color:var(--muted);font-size:.77rem}.filters label:first-child{width:min(360px,100%)}
+.filters input,.filters select{width:100%;min-height:36px}
+.run{border-top:1px solid var(--border)}.run summary{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;list-style:none}
+.run summary::-webkit-details-marker{display:none}.run summary::before{content:'›';color:var(--mint);font-size:20px;line-height:1}
+.run[open]>summary::before{transform:rotate(90deg)}.run[open]>summary,.run summary:hover{background:var(--elevated)}
+.run-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.88rem;font-weight:600}
+.run-name small{display:block;color:var(--muted);font:11px/1.5 var(--mono);margin-top:3px}
+.run summary .review-outcome{max-width:40%;flex-shrink:0;text-align:center;line-height:1.4;overflow-wrap:anywhere}
+.run-body{padding:8px 16px 17px 38px;font-size:.84rem;overflow-wrap:anywhere}
+.run-body .review-evidence{margin:.7rem 0}.run-body .handoff{background:var(--muted-surface);color:var(--muted);padding:12px;border:1px solid var(--border);border-radius:5px;font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.run-body .unavailable{color:var(--muted);margin:.6rem 0}
+.collection-pager{display:flex;align-items:center;justify-content:space-between;gap:9px;border-top:1px solid var(--border);padding:10px 16px}
+@media(max-width:680px){.import{align-items:stretch;flex-direction:column;gap:10px}.import .drop-zone{min-height:65px}.collection .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{align-items:stretch;flex-wrap:wrap}.filters label:first-child{flex:1;min-width:min(100%,185px)}.run summary{padding:12px 9px;gap:8px}.run-body{padding:6px 12px 14px}.collection-pager{padding:10px}.header-inner>.button{font-size:.7rem}}
+.collection-report-action{padding:0 16px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:.78rem}
+#timeline{width:min(42rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;padding:1rem;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:.75rem}
+#timeline::backdrop{background:rgb(4 11 10 / .76)}
+.timeline-header,.timeline-nav{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem}
+.timeline-header>div{min-width:0}
+.timeline-header h2{font-size:1.2rem;margin:0;overflow-wrap:anywhere}
+#timeline-group,#timeline-status{color:var(--muted);font-size:.82rem}
+#timeline-group{margin:.25rem 0;overflow-wrap:anywhere}
+#timeline-close{flex-shrink:0}
+#timeline-steps{max-height:min(55dvh,34rem);overflow-y:auto;overscroll-behavior:contain;padding:0 0 0 3.25rem;margin:.5rem 0 1rem}
+#timeline-steps li{padding:.55rem .5rem;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+#timeline-steps li::marker{font:12px var(--mono);color:var(--muted)}
+.step-label{font-size:.9rem}.step-fields{display:flex;gap:.25rem .85rem;align-items:center;flex-wrap:wrap;font:12px/1.5 var(--mono);color:var(--muted)}
+.first-failure{background:var(--elevated);border-inline-start:3px solid #efac78}.failure-mark{color:#efac78}
+.timeline-nav{align-items:center;justify-content:flex-start;flex-wrap:wrap}
+
+.inbox-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: .5rem .8rem;
+}
+.language-control {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.language-control select { min-height: 34px; }
+.collection .intro > div { max-width: 42rem; }
+[lang="zh-CN"] .collection h1 { letter-spacing: -.025em; line-height: 1.12; }
+.collection-counts { color: var(--muted); font: .75rem/1.5 var(--mono); }
+.inbox-states {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .6rem;
+  padding: .85rem .95rem 0;
+}
+.inbox-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .3rem;
+  min-width: 0;
+  padding: .64rem .72rem;
+  border: 1px solid var(--border);
+  border-radius: .42rem;
+  background: var(--muted-surface);
+  color: var(--text);
+  text-align: left;
+  transition: background-color .15s, border-color .15s;
+}
+.inbox-state:hover, .inbox-state[aria-pressed="true"] {
+  background: var(--elevated);
+  border-color: var(--state-accent, var(--border-strong));
+}
+.inbox-state span { color: var(--muted); font-size: .76rem; line-height: 1.3; }
+.inbox-state strong { color: var(--state-accent, var(--text)); font: 650 1.4rem/1.05 var(--mono); }
+.inbox-state[data-filter="failed"], .run[data-state="failed"] { --state-accent: var(--danger); }
+.inbox-state[data-filter="waiting"], .run[data-state="waiting"] { --state-accent: var(--amber); }
+.inbox-state[data-filter="recorded-active"], .run[data-state="recorded-active"] { --state-accent: #a5c9fb; }
+.inbox-state[data-filter="finished"], .run[data-state="finished"] { --state-accent: var(--mint); }
+.inbox-freshness { padding: .55rem .95rem .85rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+.run .review-outcome { color: var(--state-accent, var(--muted)); }
+.record-outcome { margin: .4rem 0; color: var(--state-accent, var(--muted)); }
+.collection-report-action p { flex-basis: 100%; line-height: 1.45; }
+.collection-report-action .button:disabled { cursor: default; }
+.share-control { display: inline-flex; align-items: center; gap: .43rem; margin: .3rem .65rem; color: var(--text); }
+.share-control input { width: 1rem; height: 1rem; accent-color: var(--mint); }
+@media (max-width: 680px) {
+  .brand { gap: .42rem; font-size: .82rem; }
+  .brand-mark { width: 1.6rem; height: 1.6rem; }
+  .language-control > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .inbox-nav { gap: .35rem; }
+  .inbox-nav .button { font-size: .72rem; padding-inline: .5rem; }
+  .inbox-states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox-state { transition: none; }
+}
+</style>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-text="skip">Skip to run collection</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Agent Trace <strong>Workbench</strong></span></a>
+      <div class="inbox-nav">
+        <label class="language-control"><span data-text="language">Language</span>
+          <select id="language"><option value="en" lang="en">English</option><option value="zh-CN" lang="zh-CN">简体中文</option></select>
+        </label>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="workbench collection">
+    <section class="intro" aria-labelledby="title">
+      <div><h1 id="title" data-text="title">Run inbox</h1>
+      <p data-text="intro">Find failed runs, see who was waiting when the record was saved, and share the evidence.</p></div>
+    </section>
+    <section class="import" aria-label="Import captures" data-label="importLabel">
+      <label class="drop-zone" id="drop">
+        <input id="files" type="file" multiple accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
+        <span class="drop-icon" aria-hidden="true">+</span>
+        <span><strong data-text="choose">Choose or drop run files</strong><small data-text="limits">Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
+      </label>
+      <div class="import-actions">
+        <button class="button button-quiet" type="button" id="sample" data-text="sample">Try a sample collection</button>
+        <button class="button button-quiet" type="button" id="t3-sample" data-text="sampleT3">Try a T3 Code snapshot</button>
+        <button class="button button-quiet" type="button" id="cancel" data-text="cancel" hidden>Cancel import</button>
+      </div>
+    </section>
+    <p class="status" id="status" role="status" aria-live="polite">Capture files are processed in this browser tab.</p>
+    <noscript><p class="status status-error">Enable JavaScript to review run files. / 请启用 JavaScript 来查看运行记录。</p></noscript>
+    <section class="workspace-section" id="results" aria-labelledby="result-title" hidden>
+      <div class="section-heading">
+        <h2 id="result-title" data-text="overview">Collection overview</h2>
+        <p class="collection-counts"><span id="count-files">0</span> <span id="unit-files">files</span> ·
+          <span id="count-runs">0</span> <span id="unit-runs">runs</span> ·
+          <span id="count-unreadable">0</span> <span data-text="unreadableUnits">unreadable</span></p>
+      </div>
+      <div class="inbox-states" role="group" aria-label="Filter by recorded state" data-label="stateFilters">
+        <button class="inbox-state" type="button" data-filter="failed" aria-pressed="false"><span data-text="failed">Failed</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="waiting" aria-pressed="false"><span data-text="waiting">Waiting at export</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="recorded-active" aria-pressed="false"><span data-text="recordedActive">Active at export</span><strong>0</strong></button>
+        <button class="inbox-state" type="button" data-filter="finished" aria-pressed="false"><span data-text="finished">Finished</span><strong>0</strong></button>
+      </div>
+      <p class="inbox-freshness" data-text="freshness">States reflect saved records. Open the original agent for live status or to reply.</p>
+      <div class="collection-report-action">
+        <button class="button button-quiet" id="export-report" type="button" aria-describedby="export-description" data-text="downloadAll">Download full report</button>
+        <button class="button button-quiet" id="export-selected" type="button" aria-describedby="export-description" disabled data-text="downloadSelected">Download selected report</button>
+        <span id="selected-count" role="status"></span>
+        <p id="export-description" data-text="reportDescription">Reports include filenames, group labels, and summaries. Expand an entry to select it for sharing.</p>
+      </div>
+      <div class="filters">
+        <label><span data-text="find">Find a run</span><input type="search" id="search" placeholder="Filename, group label or ID" data-placeholder="searchPrompt" autocomplete="off"></label>
+        <label><span data-text="show">Show</span>
+          <select id="filter">
+            <option value="all" data-text="all">All results</option>
+            <option value="failed" data-text="failed">Failed</option>
+            <option value="waiting" data-text="waiting">Waiting at export</option>
+            <option value="recorded-active" data-text="recordedActive">Active at export</option>
+            <option value="finished" data-text="finished">Finished</option>
+            <option value="stopped" data-text="stopped">Stopped</option>
+            <option value="unclear" data-text="unclear">State unclear</option>
+            <option value="unreadable" data-text="unreadable">Unreadable</option>
+          </select>
+        </label>
+      </div>
+      <div id="rows"></div>
+      <div class="collection-pager"><span id="range" class="result-count" role="status"></span>
+        <div id="pages" hidden><button class="button button-quiet" id="prev" type="button" data-text="previous">Previous</button> <button class="button button-quiet" id="next" type="button" data-text="next">Next</button></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="timeline" aria-labelledby="timeline-title" aria-describedby="timeline-group">
+    <header class="timeline-header">
+      <div><h2 id="timeline-title"></h2><p id="timeline-group"></p></div>
+      <button id="timeline-close" type="button" class="button button-quiet" data-text="closeSteps" autofocus>Close steps</button>
+    </header>
+    <p id="timeline-status" role="status" aria-live="polite"></p>
+    <ol id="timeline-steps" aria-label="Recorded steps" data-label="recordedSteps" tabindex="0"></ol>
+    <nav class="timeline-nav" aria-label="Step timeline navigation" data-label="stepNav">
+      <button id="timeline-prev" type="button" class="button button-quiet" data-text="previousSteps">Previous steps</button>
+      <button id="timeline-next" type="button" class="button button-quiet" data-text="nextSteps">Next steps</button>
+      <button id="timeline-failure" type="button" class="button button-quiet" data-text="firstFailureButton">Go to first failure</button>
+    </nav>
+  </dialog>
+<script>(() => {
+"use strict";
+// src/review.mjs
+const __inboxModule0 = (() => {
+const OUTCOMES = {
+  invalid: 'Capture needs review',
+  failed: 'Turn failed',
+  stopped: 'Turn stopped',
+  incomplete: 'Capture incomplete',
+  issues: 'Failed steps found',
+  finishedWithIssues: 'Finished with failed steps',
+  finished: 'Run finished',
+  observed: 'Steps captured',
+  snapshot: 'Thread state recorded',
+  snapshotRequests: 'Pending requests at export',
+  snapshotWaiting: 'Thread was waiting at export',
+  snapshotError: 'Failure or error reported at export',
+  snapshotStopped: 'Thread was interrupted, cancelled or rolled back',
+};
+
+const FORMATS = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OpenTelemetry',
+  't3-snapshot': 'T3 Code thread snapshot' };
+
+function snapshotOutcome(snapshot, diagnostics) {
+  if (diagnostics.some(item => item.severity === 'error')) return 'invalid';
+  if (snapshot.hasError || snapshot.status === 'failed') return 'snapshotError';
+  if (snapshot.pendingRequestCount > 0) return 'snapshotRequests';
+  if (['interrupted', 'cancelled', 'rolled_back'].includes(snapshot.status)) return 'snapshotStopped';
+  if (snapshot.status === 'waiting') return 'snapshotWaiting';
+  return 'snapshot';
+}
+
+function snapshotFacts(summary) {
+  if (summary.format !== 't3-snapshot') return [];
+  const { status, runCount, itemCount, pendingRequestCount, hasError } = summary.snapshot;
+  const count = value => Number.isSafeInteger(value) ? String(value) : 'Unknown';
+  return [
+    ['Thread state at export', status ?? 'Unknown'],
+    ['Runs in thread', count(runCount)],
+    ['Items in thread', count(itemCount)],
+    ['Pending requests', count(pendingRequestCount)],
+    ['Error reported', hasError == null ? 'Unknown' : hasError ? 'Yes' : 'No'],
+  ];
+}
+
+function evidence(step) {
+  if (!step) return null;
+  const result = { id: step.id, label: step.label, state: step.state };
+  if (Number.isSafeInteger(step.endLine ?? step.line)) result.line = step.endLine ?? step.line;
+  if (Number.isSafeInteger(step.details?.exitCode)) result.exitCode = step.details.exitCode;
+  return result;
+}
+
+function summarizeRun(format, group, diagnostics = []) {
+  const counts = { steps: group.steps.length, successful: 0, failed: 0, pending: 0 };
+  if (format === 't3-snapshot') {
+    const { status, runCount, itemCount, pendingRequestCount, hasError } = group.snapshot;
+    const snapshot = { status, runCount, itemCount, pendingRequestCount, hasError };
+    const outcome = snapshotOutcome(snapshot, diagnostics);
+    return { format, group: group.label, outcome, outcomeLabel: OUTCOMES[outcome], snapshot,
+      counts, firstFailure: null, lastSuccess: null, usage: {} };
+  }
+  const turns = [];
+  const codex = format === 'codex' || format === 'codex-history';
+  let firstFailure, lastSuccess;
+  let firstOrder = Infinity;
+  let lastOrder = -Infinity;
+  for (const [index, step] of group.steps.entries()) {
+    const order = codex ? step.endLine ?? step.line ?? index + 1 : index;
+    if (step.kind === 'turn') turns.push(step);
+    if (step.state === 'error') {
+      counts.failed++;
+      if (order < firstOrder) {
+        firstOrder = order;
+        firstFailure = step;
+      }
+    } else if (step.state === 'ok') {
+      counts.successful++;
+      if (step.kind !== 'turn' && order >= lastOrder) {
+        lastOrder = order;
+        lastSuccess = step;
+      }
+    } else if (step.state === 'pending') {
+      counts.pending++;
+    }
+  }
+
+  const completed = turns.filter(step => step.state === 'ok');
+  const latest = turns.at(-1);
+  const ended = latest?.state === 'ok';
+  let outcome = 'observed';
+  if (diagnostics.some(item => item.severity === 'error')) outcome = 'invalid';
+  else if (diagnostics.some(item => item.code === 'history_truncated')) outcome = 'incomplete';
+  else if (latest?.state === 'error') outcome = 'failed';
+  else if (latest?.details?.status === 'aborted') outcome = 'stopped';
+  else if (codex ? !ended : counts.pending > 0) outcome = 'incomplete';
+  else if (counts.failed) outcome = ended ? 'finishedWithIssues' : 'issues';
+  else if (ended) outcome = 'finished';
+
+  const usage = {};
+  if (completed.length) {
+    const latestCompleted = completed.reduce((latest, step) =>
+      (step.endLine ?? step.line) > (latest.endLine ?? latest.line) ? step : latest);
+    for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens']) {
+      const count = latestCompleted.details?.[key];
+      if (Number.isSafeInteger(count) && count >= 0) usage[key] = count;
+    }
+  }
+
+  return { format, group: group.label, outcome, outcomeLabel: OUTCOMES[outcome], counts,
+    firstFailure: evidence(firstFailure), lastSuccess: evidence(lastSuccess), usage };
+}
+
+function describeEvidence(step) {
+  const line = step.line === undefined ? '' : ' (line ' + step.line + ')';
+  const exit = step.exitCode === undefined ? '' : ', exit code ' + step.exitCode;
+  return step.label + line + exit;
+}
+
+function formatHandoff(summary) {
+  const { format, group, outcomeLabel, counts, firstFailure, lastSuccess, usage } = summary;
+  if (format === 't3-snapshot') {
+    const lines = ['# T3 Code thread snapshot', '', '- Review: ' + outcomeLabel];
+    for (const [label, value] of snapshotFacts(summary)) lines.push('- ' + label + ': ' + value);
+    lines.push('', 'This snapshot records thread-level facts at export. Open the original thread for its current state and step history.');
+    return lines.join('\n') + '\n';
+  }
+  const lines = [
+    '# Agent run handoff',
+    '',
+    '- Run: ' + FORMATS[format] + ' · ' + group,
+    '- Outcome: ' + outcomeLabel,
+    '- Steps: ' + counts.steps + ' recorded, ' + counts.successful + ' successful, ' +
+      counts.failed + ' failed, ' + counts.pending + ' awaiting an observed outcome',
+  ];
+  if (firstFailure) lines.push('- First observed failure: ' + describeEvidence(firstFailure));
+  if (lastSuccess) lines.push('- Last successful step: ' + describeEvidence(lastSuccess));
+  if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+    lines.push('- Usage reported at last completed turn: ' + usage.inputTokens + ' input, ' +
+      usage.outputTokens + ' output tokens');
+  }
+  return lines.join('\n') + '\n';
+}
+
+return { snapshotFacts, summarizeRun, formatHandoff };
+})();
+// src/collection.mjs
+const __inboxModule1 = (() => {
+const { summarizeRun } = __inboxModule0;
+
+const MAX_COLLECTION_FILES = 32;
+const MAX_COLLECTION_GROUPS = 20_000;
+const limitMessage = 'Select up to 32 capture files.';
+const formats = new Set(['codex', 'codex-history', 'acp', 'otlp', 't3-snapshot']);
+const ordinaryOutcomes = new Set(['finished', 'observed', 'snapshot']);
+const activeSnapshotStates = new Set(['preparing', 'queued', 'starting', 'running']);
+
+// Classify the evidence in a saved capture. Even a running T3 thread may have
+// moved on since export, and a partial trace cannot tell us if anything is live.
+function classifyRun(summary) {
+  if (!summary) return 'unreadable';
+  if (summary.outcome === 'invalid') return 'unclear';
+  if (summary.format === 't3-snapshot') {
+    if (summary.outcome === 'snapshotError') return 'failed';
+    if (summary.outcome === 'snapshotWaiting' || summary.outcome === 'snapshotRequests') return 'waiting';
+    if (summary.outcome === 'snapshotStopped') return 'stopped';
+    if (summary.snapshot.status === 'completed') return 'finished';
+    return activeSnapshotStates.has(summary.snapshot.status) ? 'recorded-active' : 'unclear';
+  }
+  if (summary.outcome === 'failed' || summary.counts.failed > 0) return 'failed';
+  if (summary.outcome === 'stopped') return 'stopped';
+  return summary.outcome === 'finished' && !summary.counts.pending ? 'finished' : 'unclear';
+}
+
+function selectReportRows(report, indices) {
+  const selected = new Set(indices);
+  const included = report.rows.filter((_, index) => selected.has(index));
+  const files = [...new Set(included.map(row => row.fileIndex))].sort((a, b) => a - b);
+  const fileNumbers = new Map(files.map((fileIndex, index) => [fileIndex, index]));
+  const rows = included.map(row => ({ ...row, fileIndex: fileNumbers.get(row.fileIndex) }));
+  const counts = { files: files.length, runs: 0, attention: 0, other: 0, unreadable: 0 };
+  for (const row of rows) {
+    counts[row.category]++;
+    if (row.summary) counts.runs++;
+  }
+  return { counts, rows };
+}
+
+function displayName(name, index) {
+  const leaf = typeof name === 'string' ? name.split(/[\\/]/).at(-1) : '';
+  const safe = leaf.replace(/^[a-z]:/i, '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '\ufffd');
+  return !safe || safe === '.' || safe === '..' ? 'Capture ' + (index + 1) : safe;
+}
+
+// Accept normalized traces from the capture readers. Retain only the same bounded
+// evidence summary used by the single-run review, including its redacted display labels.
+function createRunCollection() {
+  const counts = { files: 0, runs: 0, attention: 0, other: 0, unreadable: 0 };
+  const failures = [], attention = [], unreadable = [], other = [];
+
+  function add(item) {
+    if (counts.files >= MAX_COLLECTION_FILES) throw new RangeError(limitMessage);
+    const fileIndex = counts.files++;
+    const name = displayName(item?.name, fileIndex);
+    const trace = item?.trace;
+    const groups = trace?.groups;
+    const usable = !item?.error && formats.has(trace?.format) && Array.isArray(groups) && groups.length > 0;
+    const overLimit = usable && groups.length > MAX_COLLECTION_GROUPS - counts.runs;
+    let fileNotice = !usable || overLimit;
+    if (usable && !overLimit) {
+      const diagnostics = Array.isArray(trace.diagnostics) ? trace.diagnostics : [];
+      // Current readers attach parser diagnostics to the capture. A file-level error
+      // cannot identify a particular group when there is more than one.
+      const scoped = groups.length === 1 ? diagnostics : [];
+      if (groups.length > 1 && diagnostics.some(note => note?.severity === 'error' || note?.code === 'history_truncated')) {
+        fileNotice = true;
+      }
+      for (const group of groups) {
+        if (typeof group?.id !== 'string' || typeof group.label !== 'string' || !Array.isArray(group.steps)) {
+          fileNotice = true;
+          continue;
+        }
+        let summary;
+        try {
+          summary = summarizeRun(trace.format, group, scoped);
+        } catch {
+          fileNotice = true;
+          continue;
+        }
+        const category = ordinaryOutcomes.has(summary.outcome) && summary.counts.pending === 0 ? 'other' : 'attention';
+        const row = { fileIndex, name, groupId: group.id, groupLabel: group.label, category, summary };
+        if (category === 'other') other.push(row);
+        else if (summary.counts.failed > 0 || summary.outcome === 'snapshotError') failures.push(row);
+        else attention.push(row);
+        counts.runs++;
+        counts[category]++;
+      }
+    }
+    if (fileNotice) {
+      const row = { fileIndex, name, groupId: null, groupLabel: 'Capture could not be reviewed',
+        category: 'unreadable', summary: null };
+      if (overLimit) {
+        row.groupLabel = 'Collection group limit reached; review this file separately.';
+        row.reason = 'group-limit';
+      }
+      unreadable.push(row);
+      counts.unreadable++;
+    }
+  }
+
+  function finish() {
+    return { counts: { ...counts }, rows: failures.concat(attention, unreadable, other) };
+  }
+
+  return { add, finish };
+}
+
+function collectRuns(items) {
+  if (items.length > MAX_COLLECTION_FILES) throw new RangeError(limitMessage);
+  const collection = createRunCollection();
+  for (const item of items) collection.add(item);
+  return collection.finish();
+}
+
+return { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, classifyRun, selectReportRows, createRunCollection, collectRuns };
+})();
+// src/collection-language.mjs
+const __inboxModule2 = (() => {
+const english = {
+  skip: 'Skip to run collection',
+  single: 'Single-run review',
+  language: 'Language',
+  title: 'Run inbox',
+  intro: 'Find failed runs, see who was waiting when the record was saved, and share the evidence.',
+  importLabel: 'Import captures',
+  choose: 'Choose or drop run files',
+  limits: 'Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL',
+  sample: 'Try a sample collection',
+  sampleT3: 'Try a T3 Code snapshot',
+  cancel: 'Cancel import',
+  localReading: 'Capture files are processed in this browser tab.',
+  overview: 'Collection overview',
+  stateFilters: 'Filter by recorded state',
+  failed: 'Failed',
+  waiting: 'Waiting at export',
+  recordedActive: 'Active at export',
+  finished: 'Finished',
+  stopped: 'Stopped',
+  unclear: 'State unclear',
+  unreadable: 'Unreadable',
+  filesUnits: count => count === 1 ? 'file' : 'files',
+  runsUnits: count => count === 1 ? 'run' : 'runs',
+  unreadableUnits: 'unreadable',
+  freshness: 'States reflect saved records. Open the original agent for live status or to reply.',
+  downloadAll: 'Download full report',
+  downloadSelected: 'Download selected report',
+  reportDescription: 'Reports include filenames, group labels, and summaries. Expand an entry to select it for sharing.',
+  find: 'Find a run',
+  show: 'Show',
+  searchPrompt: 'Filename, group label or ID',
+  all: 'All results',
+  previous: 'Previous',
+  next: 'Next',
+  closeSteps: 'Close steps',
+  recordedSteps: 'Recorded steps',
+  stepNav: 'Step timeline navigation',
+  previousSteps: 'Previous steps',
+  nextSteps: 'Next steps',
+  firstFailureButton: 'Go to first failure',
+  tooMany: max => 'Select up to ' + max + ' files at a time. This selection was not imported.',
+  importError: 'Could not finish the import. Choose the files again or try a smaller collection.',
+  loadingDemo: 'Opening the sample collection…',
+  loadingFiles: 'Opening the selected captures…',
+  readingFile: (current, total) => 'Reading file ' + current + ' of ' + total + '…',
+  groupLimit: max => ' At least one capture would exceed the ' + max.toLocaleString('en-US') +
+    '-group limit. Review skipped files in smaller batches.',
+  reviewed: (totals, note) => 'Reviewed ' + totals + '.' + note,
+  readerError: 'Could not open the local reader. Reload this page and try again.',
+  stepOk: 'Successful',
+  stepError: 'Failed',
+  stepPending: 'Pending',
+  stepEvent: 'Observed',
+  stepLine: line => 'Line ' + line,
+  stepExit: code => 'Exit code ' + code,
+  firstFailure: 'First failure',
+  stepPage: (start, end, total, page, pages) =>
+    'Steps ' + start + '–' + end + ' of ' + total + ' · Page ' + page + ' of ' + pages,
+  noSteps: 'No steps recorded in this group.',
+  readingSteps: 'Reading recorded steps…',
+  timelineError: 'Could not read this timeline. Close it and import the capture again.',
+  noEvidence: 'None recorded',
+  reportSaved: 'Full report download requested.',
+  selectedSaved: 'Selected report download requested.',
+  handoffSaved: 'Markdown handoff download requested.',
+  selectedCount: number => number + ' selected',
+  chooseRun: 'Include in selected report',
+  skipped: 'Skipped file',
+  unavailable: 'Unreadable file',
+  limitAdvice: 'If this file alone exceeds the limit, export its traces in smaller batches.',
+  unreadableAdvice: 'Check that the file contains a supported UTF-8 Codex, ACP, OTLP or T3 Code capture, then import it again.',
+  firstObservedFailure: 'First observed failure',
+  lastSuccess: 'Last successful step',
+  groupId: 'Group ID',
+  inspect: 'Inspect steps',
+  downloadHandoff: 'Download Markdown handoff',
+  noMatches: 'No results match these filters.',
+  range: (start, end, total) => total ? start + '–' + end + ' of ' + total + ' results' : '0 results',
+  cancelExisting: 'Import cancelled. Showing the previous collection.',
+  cancelNew: 'Import cancelled. Choose files to start again.',
+};
+
+const chinese = {
+  skip: '跳到运行收件箱',
+  single: '单次运行审阅',
+  language: '语言',
+  title: '运行收件箱',
+  intro: '找到失败的运行和导出时仍在等待的线程，把相关证据整理成报告。',
+  importLabel: '导入运行记录',
+  choose: '选择或拖入运行记录',
+  limits: '每次最多 32 个本地 Codex、ACP、OTLP 或 T3 Code 的 JSON 或 JSONL 文件',
+  sample: '试用示例记录',
+  sampleT3: '试用 T3 Code 快照',
+  cancel: '取消导入',
+  localReading: '运行记录在当前浏览器标签页内处理。',
+  overview: '运行概览',
+  stateFilters: '按记录中的状态筛选',
+  failed: '有失败',
+  waiting: '导出时等待',
+  recordedActive: '导出时进行中',
+  finished: '已完成',
+  stopped: '已停止',
+  unclear: '状态不明',
+  unreadable: '无法读取',
+  filesUnits: '个文件',
+  runsUnits: '条运行',
+  unreadableUnits: '个无法读取',
+  freshness: '这里显示保存下来的状态。查看实时进度或回复请求，请打开原 Agent。',
+  downloadAll: '下载完整报告',
+  downloadSelected: '下载所选报告',
+  reportDescription: '报告包含文件名、分组名称和摘要。展开一条记录即可将它选入分享报告。',
+  find: '查找运行',
+  show: '筛选',
+  searchPrompt: '文件名、分组名称或 ID',
+  all: '全部记录',
+  previous: '上一页',
+  next: '下一页',
+  closeSteps: '关闭时间线',
+  recordedSteps: '已记录的步骤',
+  stepNav: '时间线导航',
+  previousSteps: '上一页步骤',
+  nextSteps: '下一页步骤',
+  firstFailureButton: '跳到首次失败',
+  tooMany: max => '每次最多选择 ' + max + ' 个文件。这次选中的文件未导入。',
+  importError: '未能完成导入。请重新选择文件，或减少每批导入的数量。',
+  loadingDemo: '正在打开示例…',
+  loadingFiles: '正在打开所选记录…',
+  readingFile: (current, total) => '正在读取第 ' + current + ' 个文件，共 ' + total + ' 个…',
+  groupLimit: max => ' 至少一个文件会超出 ' + max.toLocaleString('zh-CN') + ' 个分组的上限，请将跳过的文件分批审阅。',
+  reviewed: (totals, note) => '已审阅 ' + totals + '。' + note,
+  readerError: '无法启动本地读取器。请刷新页面后重试。',
+  stepOk: '成功',
+  stepError: '失败',
+  stepPending: '待确认',
+  stepEvent: '已记录',
+  stepLine: line => '第 ' + line + ' 行',
+  stepExit: code => '退出码 ' + code,
+  firstFailure: '首次失败',
+  stepPage: (start, end, total, page, pages) =>
+    '第 ' + start + '–' + end + ' 步，共 ' + total + ' 步 · 第 ' + page + ' 页，共 ' + pages + ' 页',
+  noSteps: '这个分组没有步骤记录。',
+  readingSteps: '正在读取步骤记录…',
+  timelineError: '无法读取时间线。请关闭窗口后重新导入该文件。',
+  noEvidence: '无记录',
+  reportSaved: '已请求下载完整报告。',
+  selectedSaved: '已请求下载所选报告。',
+  handoffSaved: '已请求下载 Markdown 交接说明。',
+  selectedCount: number => '已选 ' + number + ' 条',
+  chooseRun: '纳入所选报告',
+  skipped: '已跳过',
+  unavailable: '文件无法读取',
+  limitAdvice: '如果单个文件就超过上限，请将跟踪记录分批导出。',
+  unreadableAdvice: '请确认文件是受支持的 UTF-8 Codex、ACP、OTLP 或 T3 Code 记录，再重新导入。',
+  firstObservedFailure: '首次记录的失败',
+  lastSuccess: '最后完成的步骤',
+  groupId: '分组 ID',
+  inspect: '查看步骤',
+  downloadHandoff: '下载 Markdown 交接说明',
+  noMatches: '没有符合筛选条件的记录。',
+  range: (start, end, total) => total ? '第 ' + start + '–' + end + ' 条，共 ' + total + ' 条' : '共 0 条',
+  cancelExisting: '导入已取消。当前显示之前的记录。',
+  cancelNew: '导入已取消。重新选择文件即可开始。',
+};
+
+const outcomeChinese = {
+  invalid: '记录有缺失或格式有误',
+  failed: '轮次失败',
+  stopped: '轮次已停止',
+  incomplete: '记录不完整',
+  issues: '记录到失败步骤',
+  finishedWithIssues: '运行已完成，部分步骤失败',
+  finished: '运行已完成',
+  observed: '已记录部分步骤',
+  snapshot: '已保存线程快照',
+  snapshotRequests: '导出时有待处理请求',
+  snapshotWaiting: '导出时线程在等待',
+  snapshotError: '导出时记录到失败或错误',
+  snapshotStopped: '线程被中断、取消或回滚',
+};
+
+const stepChinese = new Map([
+  ['Turn', '轮次'], ['Run command', '运行命令'], ['Change files', '修改文件'],
+  ['Call tool', '调用工具'], ['Call agent', '调用 Agent'], ['Assistant message', '助手消息'],
+  ['User message', '用户消息'], ['Update plan', '更新计划'], ['Recorded error', '错误记录'],
+  ['Final message', '最终消息'], ['Reasoning', '推理'], ['Search web', '搜索网页'],
+  ['Agent notice', 'Agent 通知'], ['Connection opened', '建立连接'], ['Connection closed', '关闭连接'],
+  ['Chat', '对话'], ['Text completion', '文本补全'], ['Generate content', '生成内容'],
+  ['Embeddings', '生成嵌入向量'], ['Realtime inference', '实时推理'], ['User speech', '用户语音'],
+  ['Fetch response', '获取响应'], ['Create agent', '创建 Agent'], ['Invoke agent', '调用 Agent'],
+  ['Invoke workflow', '调用工作流'], ['Execute tool', '执行工具'], ['Retrieval', '检索'],
+  ['initialize', '初始化'], ['authenticate', '身份验证'], ['session/new', '新建会话'],
+  ['session/prompt', '发送提示'], ['session/cancel', '取消会话'],
+  ['session/request_permission', '请求权限'], ['tool_call', '调用工具'],
+  ['tool_call_update', '更新工具状态'], ['other JSON-RPC method', '其他 JSON-RPC 方法'],
+]);
+
+const threadStateChinese = {
+  idle: '空闲', preparing: '准备中', queued: '已排队', starting: '正在启动', running: '运行中',
+  waiting: '等待中', completed: '已完成', interrupted: '已中断', failed: '失败', cancelled: '已取消',
+  rolled_back: '已回滚', Unknown: '未知',
+};
+
+const factLabels = ['导出时线程状态', '运行数', '条目数', '待处理请求', '是否记录到错误'];
+
+function collectionTranslator(language) {
+  const zh = language === 'zh-CN';
+  function text(key, ...args) {
+    const value = (zh ? chinese : english)[key];
+    return typeof value === 'function' ? value(...args) : value;
+  }
+  function group(label) {
+    if (!zh) return label;
+    const match = /^(Session|Thread|Trace|Capture) (\d+)$/.exec(label);
+    if (match) return ({ Session: '会话', Thread: '线程', Trace: '跟踪记录', Capture: '记录' })[match[1]] + ' ' + match[2];
+    if (label === 'T3 thread') return 'T3 线程';
+    if (label === 'Protocol') return '协议';
+    if (label === 'Capture could not be reviewed') return '无法审阅记录';
+    if (label === 'Collection group limit reached; review this file separately.') return '已达分组上限，请单独审阅此文件。';
+    return label;
+  }
+  const step = label => zh ? stepChinese.get(label) ?? label : label;
+  const outcome = summary => zh ? outcomeChinese[summary.outcome] ?? summary.outcomeLabel : summary.outcomeLabel;
+  function snapshotFacts(facts) {
+    if (!zh) return facts;
+    return facts.map(([, value], index) => [factLabels[index], index === 0
+      ? threadStateChinese[value] ?? value
+      : ({ Unknown: '未知', Yes: '是', No: '否' })[value] ?? value]);
+  }
+  function handoff(summary, englishHandoff, facts) {
+    if (!zh) return englishHandoff();
+    const { counts, firstFailure, lastSuccess, usage } = summary;
+    if (summary.format === 't3-snapshot') {
+      const lines = ['# T3 Code 线程快照', '', '- 审阅：' + outcome(summary)];
+      for (const [label, value] of snapshotFacts(facts)) lines.push('- ' + label + '：' + value);
+      lines.push('', '本快照保存了导出时的线程信息。请在原线程查看当前状态和步骤记录。');
+      return lines.join('\n') + '\n';
+    }
+    const formats = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex 会话', otlp: 'OpenTelemetry' };
+    const lines = ['# Agent 运行交接说明', '', '- 运行：' + formats[summary.format] + ' · ' + group(summary.group),
+      '- 结果：' + outcome(summary), '- 步骤：记录 ' + counts.steps + ' 步，成功 ' + counts.successful +
+      ' 步，失败 ' + counts.failed + ' 步，' + counts.pending + ' 步未见结果'];
+    for (const [key, evidence] of [['firstObservedFailure', firstFailure], ['lastSuccess', lastSuccess]]) {
+      if (!evidence) continue;
+      const fields = [step(evidence.label)];
+      if (evidence.line != null) fields.push(text('stepLine', evidence.line));
+      if (evidence.exitCode != null) fields.push(text('stepExit', evidence.exitCode));
+      lines.push('- ' + text(key) + '：' + fields.join('，'));
+    }
+    if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+      lines.push('- 最近一次完成轮次的用量：输入 ' + usage.inputTokens + '，输出 ' + usage.outputTokens + ' tokens');
+    }
+    return lines.join('\n') + '\n';
+  }
+  return { text, group, step, outcome, snapshotFacts, handoff };
+}
+
+return { collectionTranslator };
+})();
+// src/inbox-report.mjs
+const __inboxModule3 = (() => {
+const { snapshotFacts } = __inboxModule0;
+const { collectionTranslator } = __inboxModule2;
+
+const formats = new Map([
+  ['codex', 'Codex CLI'], ['codex-history', 'Codex session'], ['acp', 'ACP'], ['otlp', 'OpenTelemetry'],
+  ['t3-snapshot', 'T3 Code snapshot'],
+]);
+const categories = [
+  ['attention', 'Runs needing attention', '需要检查的运行'],
+  ['unreadable', 'Files needing review', '需要检查的文件'],
+  ['other', 'Other runs', '其他运行'],
+];
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const integer = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : '0';
+
+function text(value) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]/gu, '\ufffd')
+    .replace(/[&<>"']/g, character => entities[character]);
+}
+
+function evidence(step, translator, phrase) {
+  if (!step) return phrase('None recorded', '无相关记录');
+  const parts = ['<bdi>' + text(translator.step(step.label)) + '</bdi>'];
+  if (Number.isSafeInteger(step.line) && step.line > 0) parts.push(phrase('line ' + step.line, '第 ' + step.line + ' 行'));
+  if (Number.isSafeInteger(step.exitCode)) parts.push(phrase('exit code ' + step.exitCode, '退出码 ' + step.exitCode));
+  return parts.join(' · ');
+}
+
+function renderRow(row, translator, phrase) {
+  const filename = String(row.name).split(/[\\/]/).pop();
+  const { summary } = row;
+  const number = integer(row.fileIndex + 1);
+  const source = phrase('File ' + number, '文件 ' + number) + ' · <bdi>' + text(filename) + '</bdi>';
+  if (!summary) {
+    const label = row.reason === 'group-limit' ? phrase('Group limit reached', '已达到分组上限')
+      : phrase('Capture could not be fully reviewed', '无法完整审阅记录');
+    const advice = row.reason === 'group-limit'
+      ? phrase('Review this file separately or split it into smaller captures.', '请单独查看此文件，或将其拆成较小的记录。')
+      : phrase('Check the original capture for a read or format error. Other groups from this file may still be listed.',
+        '请检查原文件能否读取、格式是否正确。此文件中可读取的其他组仍会显示。');
+    return '<details><summary><span>' + source + '</span><strong>' + label + '</strong></summary><p>' + advice + '</p></details>';
+  }
+  const { counts } = summary;
+  const label = summary.format === 't3-snapshot' ? phrase('T3 Code snapshot', 'T3 Code 快照')
+    : (formats.get(summary.format) ?? phrase('Capture', '运行记录'));
+  const heading = '<details><summary><span>' + source + ' · ' + label + ' · <bdi>' +
+    text(translator.group(row.groupLabel)) + '</bdi></span><strong>' + text(translator.outcome(summary)) + '</strong></summary>';
+  if (summary.format === 't3-snapshot') {
+    return heading + '<dl>' + translator.snapshotFacts(snapshotFacts(summary)).map(([name, value]) =>
+      '<dt>' + text(name) + '</dt><dd>' + text(value) + '</dd>').join('') + '</dl></details>';
+  }
+  const [steps, failed, pending] = [counts.steps, counts.failed, counts.pending].map(integer);
+  return heading +
+    '<p>' + phrase(steps + ' recorded steps · ' + failed + ' failed · ' + pending + ' pending',
+      '记录 ' + steps + ' 步 · 失败 ' + failed + ' 步 · ' + pending + ' 步未记录结果') + '</p><dl><dt>' +
+    phrase('First observed failure', '首次记录的失败') + '</dt><dd>' + evidence(summary.firstFailure, translator, phrase) +
+    '</dd><dt>' + phrase('Last successful step', '最后一个成功步骤') + '</dt><dd>' +
+    evidence(summary.lastSuccess, translator, phrase) + '</dd></dl></details>';
+}
+
+/** Render only named fields from the normalized collection report. No raw capture is needed. */
+function renderInboxReport({ counts, rows }, { language } = {}) {
+  const chinese = language === 'zh-CN';
+  const phrase = (english, translated) => chinese ? translated : english;
+  const translator = collectionTranslator(chinese ? 'zh-CN' : 'en');
+  const title = phrase('Run collection handoff', '运行交接报告');
+  const sections = categories.map(([category, heading, translated]) => {
+    const entries = rows.filter(row => row.category === category);
+    if (!entries.length) return '';
+    return '<section class="' + category + '"><h2>' + phrase(heading, translated) + ' <small>(' + entries.length +
+      ')</small></h2>' + entries.map(row => renderRow(row, translator, phrase)).join('\n') + '</section>';
+  });
+  const metrics = [['Files', '文件', counts.files], ['Runs', '运行', counts.runs],
+    ['Need attention', '需要检查', counts.attention], ['Other runs', '其他运行', counts.other],
+    ['Files needing review', '需要检查的文件', counts.unreadable]];
+  return `<!doctype html>
+<html lang="${chinese ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>${title} · Agent Trace Workbench</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1c2c3a;background:#f5f7fa;font:1rem/1.5 system-ui,sans-serif}
+main{max-width:64rem;margin:auto;padding:clamp(1rem,4vw,3rem)}h1{margin:0;line-height:1.15;font-size:clamp(1.8rem,5vw,2.8rem)}
+h2{margin:1.8rem 0 .6rem;font-size:1.3rem}h2 small{font-weight:400}p,dt,small{color:#435566}
+.counts{display:flex;flex-wrap:wrap;gap:.8rem 1.6rem;padding:1rem 0;border-block:1px solid #bdc9d3}
+.counts dd{margin:0;font-size:1.25rem;font-weight:700}.counts dt{font-size:.88rem}
+details{margin:.5rem 0;background:white;border:1px solid #c6d0d9;border-radius:.4rem;padding:.65rem 1rem;overflow-wrap:anywhere}
+summary{cursor:pointer}summary:focus-visible{outline:2px solid #1554a3;outline-offset:3px}summary strong{display:block;margin:.2rem 0 0 1.1rem}
+.attention strong,.unreadable strong{color:#804016}details p,details dl{margin:.65rem 0}details dt{font-weight:600}details dd{margin:0 0 .4rem}
+@media print{body{background:white}main{max-width:none;padding:0}details{break-inside:avoid}h2{break-after:avoid}
+details::details-content{display:block;content-visibility:visible}}
+</style></head><body><main>
+<h1>${title}</h1><p>${phrase('Open a result to review the evidence recorded in the selected file.', '展开结果查看文件中已记录的证据。')}</p>
+<dl class="counts">${metrics.map(([label, translated, n]) => '<div><dt>' + phrase(label, translated) + '</dt><dd>' + integer(n) + '</dd></div>').join('')}</dl>
+${rows.length ? sections.join('\n') : '<p>' + phrase('No captures in this collection.', '报告中没有运行记录。') + '</p>'}
+</main></body></html>\n`;
+}
+
+return { renderInboxReport };
+})();
+// public/collection-resources.mjs
+const __inboxModule4 = (() => {
+const workerSource = "(() => {\n\"use strict\";\n// src/codex-history.mjs\nconst __inboxModule0 = (() => {\n﻿// Wire sources in openai/codex: rust-v0.100.0 core/src/tools/handlers/unified_exec.rs\n// and tools/mod.rs, rust-v0.116.0 core/src/rollout/policy.rs (extended recordings),\n// and rust-v0.172.0 codex-rs/{history,rollout/src/policy.rs,protocol/src/{items.rs,protocol.rs}}.\nconst MAX_HISTORY_LINES = 200_000;\nconst MAX_HISTORY_STEPS = 40_000;\nconst object = value => value !== null && typeof value === 'object' && !Array.isArray(value);\nconst key = value => typeof value === 'string' && value.length ? value : null;\nconst natural = value => Number.isSafeInteger(value) && value >= 0;\nconst exitCode = value => Number.isInteger(value) && value >= -2147483648 && value \u003c= 2147483647;\nconst labels = new Map([\n  ['turn', 'Turn'], ['command', 'Run command'], ['files', 'Change files'], ['tool', 'Call tool'],\n  ['message', 'Assistant message'], ['input', 'User message'], ['plan', 'Update plan'], ['notice', 'Recorded error'],\n]);\nconst canonicalKinds = new Map([\n  ['CommandExecution', 'command'], ['FileChange', 'files'], ['McpToolCall', 'tool'],\n  ['DynamicToolCall', 'tool'], ['AgentMessage', 'message'], ['UserMessage', 'input'], ['Plan', 'plan'],\n]);\n\nfunction jsonOrNull(text) {\n  try { return JSON.parse(text); } catch { return null; }\n}\n\nfunction stamp(value) {\n  if (typeof value !== 'string' || !/^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:Z|[+-]\\d\\d:\\d\\d)$/.test(value)) return null;\n  const ms = Date.parse(value);\n  return Number.isFinite(ms) ? ms : null;\n}\n\nfunction rustDuration(value) {\n  if (!natural(value?.secs) || !natural(value?.nanos) || value.nanos >= 1e9) return null;\n  const ms = value.secs * 1000 + value.nanos / 1e6;\n  return ms \u003c= Number.MAX_SAFE_INTEGER ? ms : null;\n}\n\n// A fork can contain copied session headers. Only the physical rollout's first header is its anchor.\nfunction readHistoryGitAnchor(text) {\n  const first = typeof text === 'string' ? jsonOrNull(text.trimStart().split('\\n', 1)[0]) : null;\n  const hash = first?.type === 'session_meta' && key(first.payload?.id) ? first.payload.git?.commit_hash : null;\n  return { commit: typeof hash === 'string' && /^(?:[a-f\\d]{40}|[a-f\\d]{64})$/i.test(hash) ? hash.toLowerCase() : null };\n}\n\nfunction classifyCall(p) {\n  if (p.namespace != null && p.namespace !== 'functions') return 'tool';\n  if (p.name === 'apply_patch') return 'files';\n  if (p.type === 'function_call' && ['exec_command', 'write_stdin', 'shell', 'shell_command'].includes(p.name)) return 'command';\n  return 'tool';\n}\n\n// Inspect only the recognized wrapper for the matching built-in. Output bodies can contain\n// arbitrary copies of these strings. They must never supply an outcome or an exported value.\nfunction commandResult(name, output) {\n  if (typeof output !== 'string') return null;\n  if (name === 'shell' || name === 'shell_command') {\n    const wrapped = output.startsWith('{') ? jsonOrNull(output) : null;\n    if (typeof wrapped?.output === 'string' && exitCode(wrapped.metadata?.exit_code)) return { code: wrapped.metadata.exit_code };\n    const match = /^Exit code: (-?\\d+)\\r?\\nWall time: \\d+(?:\\.\\d+)? seconds\\r?\\n(?:Total output lines: \\d+\\r?\\n)?Output:(?:\\r?\\n|$)/.exec(output);\n    return match && exitCode(Number(match[1])) ? { code: Number(match[1]) } : null;\n  }\n  const match = /^(?:Command: [^\\r\\n]*\\r?\\n)?(?:Chunk ID: [A-Fa-f\\d]+\\r?\\n)?Wall time: \\d+(?:\\.\\d+)? seconds\\r?\\n(?:Process exited with code (-?\\d+)|Process running with session ID (\\d+))\\r?\\n(?:Original token count: \\d+\\r?\\n)?Output:(?:\\r?\\n|$)/.exec(output);\n  if (!match) return null;\n  if (match[2]) return { process: match[2] };\n  return exitCode(Number(match[1])) ? { code: Number(match[1]) } : null;\n}\n\nfunction setOutcome(step, status, code, success) {\n  const known = ['completed', 'failed', 'declined', 'in_progress', 'inProgress'].includes(status);\n  if (known) step.details.status = status === 'inProgress' ? 'in_progress' : status;\n  if (exitCode(code)) step.details.exitCode = code;\n  if (status === 'failed' || status === 'declined' || success === false || (exitCode(code) && code !== 0)) step.state = 'error';\n  else if (status === 'in_progress' || status === 'inProgress') step.state = 'pending';\n  else if (status === 'completed' || code === 0 || success === true) step.state = 'ok';\n  else step.state = 'event';\n}\n\nfunction createCodexHistoryReader(leadingBlankLines = 0) {\n  const steps = [], diagnostics = [];\n  const group = { id: 'session-1', label: 'Session 1', steps };\n  const turns = new Map();\n  const processes = new Map();\n  let current, headerLine = 0, mode, row = leadingBlankLines, time, origin = Infinity;\n  let invalidLine = 0, finishedTrace;\n\n  function warn(code, message, line = row, severity = 'warning') {\n    diagnostics.push({ code: 'history_' + code, message, line, severity });\n  }\n\n  function create(kind, state, parentId = null, startMs = time) {\n    if (steps.length >= MAX_HISTORY_STEPS) throw new Error('Codex histories may produce up to 40,000 steps.');\n    const step = { id: 's' + (steps.length + 1), parentId, kind: kind === 'input' ? 'message' : kind,\n      label: labels.get(kind), state, startMs, durationMs: null, line: row, details: {} };\n    steps.push(step);\n    return step;\n  }\n\n  function newTurn(id, inferred) {\n    const turn = { step: create('turn', 'pending', null, inferred ? null : time), calls: new Map(), typed: new Map() };\n    if (id) turns.set(id, turn);\n    if (inferred) warn('missing_turn_start', 'This turn has no captured start marker.');\n    current = turn;\n    return turn;\n  }\n\n  function owner(id) {\n    return (id ? turns.get(id) : current) ?? newTurn(id, true);\n  }\n\n  function finish(step, state, endTime = time) {\n    step.state = state;\n    step.endLine = row;\n    if (endTime !== null && step.startMs !== null && endTime >= step.startMs) step.durationMs = endTime - step.startMs;\n  }\n\n  function legacyResponse(p) {\n    const output = p.type === 'function_call_output' || p.type === 'custom_tool_call_output';\n    if (!output && p.type !== 'function_call' && p.type !== 'custom_tool_call') return;\n    const id = key(p.call_id);\n    if (!id) { warn('missing_call_id', 'Skipped a tool record without a call identifier.'); return; }\n    if (output && !current) { warn('unmatched_output', 'A tool result has no matching open call.'); return; }\n    const turn = owner(null);\n    if (!output) {\n      if (turn.calls.has(id)) { warn('duplicate_call', 'Skipped a repeated tool call identifier.'); return; }\n      const kind = classifyCall(p);\n      let processId;\n      if (kind === 'command' && p.name === 'write_stdin' && typeof p.arguments === 'string') {\n        const value = jsonOrNull(p.arguments)?.session_id;\n        if (natural(value)) processId = String(value);\n      }\n      const typed = turn.typed.get(id);\n      const step = processes.get(processId) ?? (typed?.kind === kind ? typed : create(kind, 'pending', turn.step.id));\n      turn.calls.set(id, { step, name: kind === 'command' ? p.name : null, processId, type: p.type, received: false });\n      return;\n    }\n    const call = turn.calls.get(id);\n    if (!call || call.type + '_output' !== p.type || call.received) {\n      warn('unmatched_output', 'A tool result has no matching open call.'); return;\n    }\n    call.received = true;\n    const { step } = call;\n    if (step.endLine !== undefined) return; // A typed record already supplied the outcome.\n    const result = step.kind === 'command' ? commandResult(call.name, p.output) : null;\n    if (result?.process) {\n      processes.set(result.process, step);\n      step.details.status = 'running';\n      return;\n    }\n    if (call.processId && !result) return; // Poll returned without a confirmed exit.\n    if (call.processId) processes.delete(call.processId);\n    delete step.details.status;\n    setOutcome(step, null, result?.code);\n    finish(step, step.state);\n  }\n\n  function itemEnd(p) {\n    const item = p.item;\n    const kind = canonicalKinds.get(item?.type);\n    if (!kind) return;\n    const turn = owner(key(p.turn_id));\n    const id = key(item.id);\n    if (!id || turn.typed.has(id)) { warn('invalid_item', 'Skipped a completed item with a missing or repeated identifier.'); return; }\n    const start = natural(p.started_at_ms) ? p.started_at_ms : null;\n    const end = natural(p.completed_at_ms) && p.completed_at_ms > 0 ? p.completed_at_ms : time;\n    const action = kind === 'command' || kind === 'files' || kind === 'tool';\n    const step = create(kind, 'event', turn.step.id, start ?? (action ? null : end));\n    turn.typed.set(id, step);\n    if (action) setOutcome(step, item.status, kind === 'command' ? item.exit_code : null);\n    else step.state = kind === 'input' ? 'event' : 'ok';\n    if (step.state !== 'pending') finish(step, step.state, end);\n    const duration = rustDuration(item.duration);\n    if (duration !== null) {\n      step.durationMs = duration;\n      if (step.startMs === null && end !== null) step.startMs = end - duration;\n    }\n  }\n\n  function handleEvent(p) {\n    const id = key(p.turn_id);\n    if (p.type === 'task_started' || p.type === 'turn_started') {\n      if (id && turns.has(id)) { warn('duplicate_turn', 'Skipped a repeated turn start.'); return; }\n      newTurn(id, false);\n    } else if (['task_complete', 'turn_complete', 'turn_aborted'].includes(p.type)) {\n      const turn = owner(id);\n      if (turn.step.endLine !== undefined) { warn('duplicate_end', 'Skipped a second terminal event for a turn.'); return; }\n      const aborted = p.type === 'turn_aborted';\n      if (aborted) turn.step.details.status = 'aborted';\n      const failed = object(p.error) && typeof p.error.message === 'string' || (!aborted && turn.reportedError);\n      finish(turn.step, failed ? 'error' : aborted ? 'event' : 'ok');\n      if (natural(p.duration_ms)) turn.step.durationMs = p.duration_ms;\n      if (current === turn) current = null;\n    } else if (p.type === 'item_completed') {\n      itemEnd(p);\n    } else if (mode !== 'paginated' && (p.type === 'agent_message' || p.type === 'user_message')) {\n      const parent = owner(id).step;\n      const user = p.type === 'user_message';\n      const step = create(user ? 'input' : 'message', user ? 'event' : 'ok', parent.id);\n      step.endLine = row;\n    } else if (mode !== 'paginated' && (p.type === 'patch_apply_end' || p.type === 'exec_command_end')) {\n      const turn = owner(id);\n      const callId = key(p.call_id);\n      const kind = p.type === 'patch_apply_end' ? 'files' : 'command';\n      if (!callId || turn.typed.has(callId)) { warn('invalid_item', 'Skipped an action with a missing or repeated identifier.'); return; }\n      const call = turn.calls.get(callId);\n      const step = call?.step.kind === kind ? call.step : create(kind, 'event', turn.step.id, null);\n      turn.typed.set(callId, step);\n      setOutcome(step, p.status, kind === 'command' ? p.exit_code : null, kind === 'files' ? p.success : null);\n      finish(step, step.state);\n      const duration = rustDuration(p.duration);\n      if (duration !== null) {\n        step.durationMs = duration;\n        if (step.startMs === null && time !== null) step.startMs = time - duration;\n      }\n    } else if (mode !== 'paginated' && p.type === 'error' && typeof p.message === 'string') {\n      const step = create('notice', 'error', current?.step.id);\n      step.endLine = row;\n      if (current && p.codex_error_info !== 'thread_rollback_failed') current.reportedError = true;\n    } else if (p.type === 'thread_rolled_back') {\n      warn('rollback', 'The session recorded a rollback. Earlier steps are shown in capture order.');\n    }\n  }\n\n  function push(raw) {\n    if (finishedTrace) throw new Error('This Codex history reader has already finished.');\n    row++;\n    if (row === 1 && raw.startsWith('\\uFEFF')) raw = raw.slice(1);\n    if (row > MAX_HISTORY_LINES) throw new Error('Codex histories may contain up to 200,000 lines.');\n    if (!raw.trim()) return;\n    if (invalidLine) throw new Error('Invalid Codex history record on line ' + invalidLine + '.');\n    const record = jsonOrNull(raw);\n    if (!record && headerLine) {\n      // Only EOF can distinguish a truncated tail from corruption in the middle.\n      invalidLine = row;\n      return;\n    }\n    if (!object(record) || !object(record.payload) || typeof record.type !== 'string') {\n      throw new Error('Invalid Codex history record on line ' + row + '.');\n    }\n    time = stamp(record.timestamp);\n    if (time !== null) origin = Math.min(origin, time);\n    const p = record.payload;\n    if (!headerLine) {\n      if (record.type !== 'session_meta' || !key(p.id)) throw new Error('Expected Codex session metadata on line ' + row + '.');\n      headerLine = row;\n      mode = p.history_mode ?? 'legacy';\n      if (mode !== 'paginated' && mode !== 'legacy') throw new Error('Unsupported Codex history mode on line ' + row + '.');\n    } else if (record.type === 'session_meta') {\n      warn('additional_header', 'Additional session metadata appears in this history.');\n    } else if (record.type === 'event_msg') {\n      if (!key(p.type)) warn('invalid_event', 'Skipped a history event without its type.', row, 'error');\n      else handleEvent(p);\n    } else if (record.type === 'response_item' && mode === 'legacy') {\n      legacyResponse(p);\n    }\n  }\n  function finishHistory() {\n    if (finishedTrace) return finishedTrace;\n    if (!headerLine) throw new Error('The capture contains no Codex session metadata.');\n    if (invalidLine) warn('truncated', 'The final history row contains incomplete or invalid JSON.', invalidLine);\n    for (const step of steps) {\n      if (step.state === 'pending') warn('incomplete_' + (step.kind === 'turn' ? 'turn' : 'item'),\n        'No terminal outcome was captured for this ' + (step.kind === 'turn' ? 'turn.' : 'action.'), step.line);\n      if (step.startMs !== null) origin = Math.min(origin, step.startMs);\n    }\n    for (const step of steps) if (step.startMs !== null) step.startMs -= origin;\n    if (!steps.length) warn('empty', 'This session contains no recognized turn or action.', headerLine);\n    current = undefined;\n    turns.clear();\n    processes.clear();\n    finishedTrace = { format: 'codex-history', groups: [group], diagnostics };\n    return finishedTrace;\n  }\n\n  return { push, finish: finishHistory };\n}\n\nfunction parseCodexHistory(text) {\n  const reader = createCodexHistoryReader();\n  let start = 0;\n  for (let end = text.indexOf('\\n'); end !== -1; end = text.indexOf('\\n', start)) {\n    reader.push(text.slice(start, end));\n    start = end + 1;\n  }\n  if (start \u003c text.length) reader.push(text.slice(start));\n  return reader.finish();\n}\n\nreturn { readHistoryGitAnchor, createCodexHistoryReader, parseCodexHistory };\n})();\n// src/acp.mjs\nconst __inboxModule1 = (() => {\nconst SESSION_METHODS = new Set([\n  'session/new', 'session/load', 'session/list', 'session/resume', 'session/fork',\n  'session/prompt', 'session/cancel', 'session/close', 'session/delete',\n  'session/rewind', 'session/set_config_option', 'session/set_mode',\n  'session/request_permission', 'session/archive', 'session/unarchive',\n  'session/set_title', 'session/status',\n]);\n\nconst PROTOCOL_METHODS = new Set([\n  'initialize', 'authenticate', 'auth/status', 'auth/status_update',\n  'fs/read_text_file', 'fs/write_text_file', 'terminal/create', 'terminal/output',\n  'terminal/release', 'terminal/wait_for_exit', 'terminal/kill',\n]);\n\nconst UPDATE_NAMES = new Set([\n  'user_message', 'user_message_chunk', 'agent_message', 'agent_message_chunk',\n  'agent_thought', 'agent_thought_chunk', 'tool_call', 'tool_call_update',\n  'plan', 'available_commands_update', 'current_mode_update', 'config_option_update',\n  'session_info_update', 'state_update', 'subagent_update', 'session_replay_complete',\n  'replay_complete', 'usage_update', 'prompt_suggestions_update',\n]);\n\nconst TOOL_STATES = new Set(['pending', 'in_progress', 'completed', 'failed']);\nconst SESSION_STATES = new Set(['idle', 'running', 'starting', 'waiting', 'working']);\nconst STOP_REASONS = new Set([\n  'end_turn', 'max_tokens', 'max_turn_requests', 'refusal', 'cancelled',\n]);\nconst CONNECTION_EVENTS = new Set(['connect', 'disconnect']);\nconst MAX_STEPS = 40_000;\n\nfunction diagnostic(code, message, line) {\n  return { code, message, severity: 'warning', line };\n}\n\nfunction object(value) {\n  return value !== null && typeof value === 'object' && !Array.isArray(value);\n}\n\nfunction identifier(value) {\n  return typeof value === 'string' && value !== '' ? value : null;\n}\n\nfunction requestId(value) {\n  return typeof value === 'string' || Number.isSafeInteger(value);\n}\n\nfunction statusForUpdate(name, update) {\n  if ((name === 'tool_call' || name === 'tool_call_update') && TOOL_STATES.has(update.status)) {\n    return update.status;\n  }\n  if (name === 'state_update' && SESSION_STATES.has(update.state)) return update.state;\n  return null;\n}\n\nfunction duration(request, responseTimestamp) {\n  if (request.timestamp === null || responseTimestamp === null) return null;\n  const elapsed = responseTimestamp - request.timestamp;\n  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;\n}\n\nfunction parseAcp(text) {\n  const lines = text.split(/\\r?\\n/);\n  const diagnostics = [];\n  const steps = [];\n  const activeConnections = new Map();\n  const groupsBySession = new Map();\n  const protocol = { id: 'protocol', label: 'Protocol', steps: [] };\n\n  function sessionGroup(id) {\n    if (id === null) return protocol;\n    if (!groupsBySession.has(id)) {\n      const ordinal = groupsBySession.size + 1;\n      groupsBySession.set(id, { id: 'session-' + ordinal, label: 'Session ' + ordinal, steps: [] });\n    }\n    return groupsBySession.get(id);\n  }\n\n  function record(line, session, kind, label, state, timestamp, details = {}) {\n    if (steps.length >= MAX_STEPS) throw new Error('ACP captures may produce up to 40,000 steps.');\n    const step = { id: 's' + (steps.length + 1), parentId: null, kind, label, state,\n      startMs: null, durationMs: null, line, details };\n    const entry = { step, session, timestamp };\n    steps.push(entry);\n    return entry;\n  }\n\n  function connectionFor(name) {\n    if (!activeConnections.has(name)) {\n      activeConnections.set(name, { client: new Map(), agent: new Map(), sessions: new Set() });\n    }\n    return activeConnections.get(name);\n  }\n\n  for (const [index, lineText] of lines.entries()) {\n    if (!lineText.trim()) continue;\n    const line = index + 1;\n    let frame;\n    try {\n      frame = JSON.parse(lineText);\n    } catch {\n      throw new Error('Invalid ACP JSON on line ' + line + '.');\n    }\n\n    if (!object(frame) || identifier(frame.connection) === null) {\n      throw new Error('Expected an ACP JSONL capture envelope on line ' + line + '.');\n    }\n    if (line > MAX_STEPS) throw new Error('ACP captures may contain up to 40,000 lines.');\n\n    // Epoch milliseconds are optional. Never infer time from frame positions.\n    const timestamp = Number.isSafeInteger(frame.timestampMs) && frame.timestampMs >= 0\n      ? frame.timestampMs : null;\n    const connection = connectionFor(frame.connection);\n\n    if (CONNECTION_EVENTS.has(frame.event) && frame.message === undefined) {\n      const label = 'Connection ' + (frame.event === 'connect' ? 'opened' : 'closed');\n      if (connection.sessions.size) {\n        for (const session of connection.sessions) {\n          record(line, session, 'connection', label, 'event', timestamp);\n        }\n      } else {\n        record(line, null, 'connection', label, 'event', timestamp);\n      }\n      if (frame.event === 'disconnect') activeConnections.delete(frame.connection);\n      continue;\n    }\n\n    const message = frame.message;\n    if (!object(message) || message.jsonrpc !== '2.0' ||\n        (frame.from !== 'client' && frame.from !== 'agent')) {\n      throw new Error('Expected a directed JSON-RPC 2.0 message on line ' + line + '.');\n    }\n    const params = object(message.params) ? message.params : {};\n    const session = identifier(params.sessionId);\n    if (session !== null) {\n      sessionGroup(session);\n      connection.sessions.add(session);\n    }\n\n    if (typeof message.method === 'string') {\n      if (message.id !== undefined && !requestId(message.id)) {\n        throw new Error('Invalid ACP request ID on line ' + line + '.');\n      }\n      if (message.method === 'session/update' && message.id === undefined && object(params.update)) {\n        const name = UPDATE_NAMES.has(params.update.sessionUpdate) ? params.update.sessionUpdate : 'other_update';\n        const status = statusForUpdate(name, params.update);\n        const state = status === 'failed' ? 'error' : 'event';\n        const details = status === null ? {} : { status };\n        if (name === 'state_update' && STOP_REASONS.has(params.update.stopReason)) {\n          details.stopReason = params.update.stopReason;\n        }\n        record(line, session, 'update', name, state, timestamp, details);\n        continue;\n      }\n      const method = SESSION_METHODS.has(message.method) || PROTOCOL_METHODS.has(message.method)\n        ? message.method : 'other JSON-RPC method';\n      if (message.id === undefined) {\n        record(line, session, 'notification', method, 'event', timestamp, { direction: frame.from });\n        continue;\n      }\n      const pending = connection[frame.from];\n      if (pending.has(message.id)) {\n        diagnostics.push(diagnostic('acp_duplicate_request', 'Request ID was already in flight in this direction.', line));\n      }\n      const entry = record(line, session, 'request', method, 'pending', timestamp, { direction: frame.from });\n      pending.set(message.id, entry);\n      continue;\n    }\n\n    const hasResult = Object.hasOwn(message, 'result');\n    const hasError = Object.hasOwn(message, 'error');\n    if ((!requestId(message.id) && message.id !== null) || hasResult === hasError) {\n      throw new Error('Expected a JSON-RPC result or error on line ' + line + '.');\n    }\n    const opposing = connection[frame.from === 'client' ? 'agent' : 'client'];\n    const entry = opposing.get(message.id);\n    if (!entry) {\n      diagnostics.push(diagnostic('acp_orphan_response', 'No matching request in this connection and direction.', line));\n      record(line, null, 'response', 'Unmatched response', hasError ? 'error' : 'event', timestamp);\n      continue;\n    }\n\n    opposing.delete(message.id);\n    entry.step.state = hasError ? 'error' : 'ok';\n    entry.step.durationMs = duration(entry, timestamp);\n    if (entry.step.label === 'session/prompt' && STOP_REASONS.has(message.result?.stopReason)) {\n      entry.step.details.stopReason = message.result.stopReason;\n    }\n    const returnedSession = object(message.result) ? identifier(message.result.sessionId) : null;\n    if (returnedSession !== null && (entry.step.label === 'session/new' ||\n        entry.step.label === 'session/fork' || entry.step.label === 'session/load')) {\n      entry.session = returnedSession;\n      sessionGroup(returnedSession);\n      connection.sessions.add(returnedSession);\n    }\n    if (hasError && Number.isSafeInteger(message.error?.code)) entry.step.details.errorCode = message.error.code;\n  }\n\n  for (const entry of steps) sessionGroup(entry.session).steps.push(entry.step);\n  const groups = [...groupsBySession.values()].filter(group => group.steps.length);\n  if (protocol.steps.length) groups.push(protocol);\n  if (!groups.length) throw new Error('The ACP capture contains no recorded steps.');\n\n  const starts = new Map();\n  for (const entry of steps) {\n    if (entry.timestamp !== null) {\n      starts.set(entry.session, Math.min(entry.timestamp, starts.get(entry.session) ?? Infinity));\n    }\n  }\n  for (const entry of steps) {\n    if (entry.timestamp !== null) entry.step.startMs = entry.timestamp - starts.get(entry.session);\n  }\n  const unresolved = steps.filter(entry => entry.step.state === 'pending').length;\n  if (unresolved) {\n    diagnostics.push({ code: 'acp_incomplete_requests', message: unresolved + ' request(s) have no captured response.',\n      severity: 'warning' });\n  }\n  return { format: 'acp', groups, diagnostics };\n}\n\nreturn { parseAcp };\n})();\n// src/codex.mjs\nconst __inboxModule2 = (() => {\nconst EVENT_TYPES = new Set([\n  'thread.started', 'turn.started', 'turn.completed', 'turn.failed',\n  'item.started', 'item.updated', 'item.completed', 'error',\n]);\nconst ITEMS = new Map([\n  ['command_execution', ['command', 'Run command']],\n  ['file_change', ['files', 'Change files']],\n  ['agent_message', ['message', 'Final message']],\n  ['reasoning', ['reasoning', 'Reasoning']],\n  ['mcp_tool_call', ['tool', 'Call tool']],\n  ['collab_tool_call', ['tool', 'Call agent']],\n  ['web_search', ['search', 'Search web']],\n  ['todo_list', ['plan', 'Update plan']],\n  ['error', ['notice', 'Agent notice']],\n]);\nconst USAGE = new Map([\n  ['input_tokens', 'inputTokens'], ['cached_input_tokens', 'cachedInputTokens'],\n  ['cache_write_input_tokens', 'cacheWriteInputTokens'], ['output_tokens', 'outputTokens'],\n  ['reasoning_output_tokens', 'reasoningOutputTokens'],\n]);\nconst STATUS_ITEMS = new Set(['command_execution', 'file_change', 'mcp_tool_call', 'collab_tool_call']);\nconst STATUSES = new Set(['completed', 'in_progress', 'failed']);\nconst CHANGE_COUNTS = new Map([['add', 'filesAdded'], ['update', 'filesUpdated'], ['delete', 'filesDeleted']]);\nconst LIMIT = 40_000;\n\nfunction isCodexEvent(value) {\n  return EVENT_TYPES.has(value?.type);\n}\n\nfunction itemDetails(item) {\n  const details = {};\n  const knownStatus = STATUS_ITEMS.has(item.type) && STATUSES.has(item.status);\n  const declined = item.type === 'command_execution' && item.status === 'declined';\n  if (knownStatus || declined) details.status = item.status;\n  if (item.type === 'command_execution' && Number.isInteger(item.exit_code) &&\n      item.exit_code >= -2147483648 && item.exit_code \u003c= 2147483647) details.exitCode = item.exit_code;\n  if (item.type === 'file_change' && Array.isArray(item.changes)) {\n    Object.assign(details, { filesAdded: 0, filesUpdated: 0, filesDeleted: 0 });\n    for (const change of item.changes) {\n      const key = CHANGE_COUNTS.get(change?.kind);\n      if (key) details[key]++;\n    }\n  }\n  return details;\n}\n\nfunction itemOutcome(item, details) {\n  // The exec processor also uses error items for config warnings and reroutes.\n  if (item.type === 'error') return 'event';\n  if (details.status === 'failed' || details.status === 'declined' ||\n      (details.exitCode !== undefined && details.exitCode !== 0)) return 'error';\n  if (details.status === 'in_progress') return 'pending';\n  if (STATUS_ITEMS.has(item.type) && item.status != null && !details.status) return 'event';\n  return 'ok';\n}\n\nfunction parseCodex(text) {\n  const lines = text.trimEnd().split(/\\r?\\n/, LIMIT + 1);\n  if (lines.length > LIMIT) throw new Error('Codex captures may contain up to 40,000 lines.');\n  const threads = new Map();\n  const groups = [];\n  const diagnostics = [];\n  let thread, count = 0;\n\n  function warn(code, message, line, severity = 'warning') {\n    diagnostics.push({ code: 'codex_' + code, message, severity, line });\n  }\n\n  function newThread(key, line) {\n    const ordinal = groups.length + 1;\n    const group = { id: 'thread-' + ordinal, label: 'Thread ' + ordinal, steps: [] };\n    const entry = { group, line, turn: null, lastTurn: null };\n    threads.set(key, entry);\n    groups.push(group);\n    return entry;\n  }\n\n  function step(kind, label, line, parentId = null) {\n    if (++count > LIMIT) throw new Error('Codex captures may produce up to 40,000 steps.');\n    const entry = { id: 's' + count, parentId, kind, label, state: 'pending',\n      startMs: null, durationMs: null, line, details: {} };\n    thread.group.steps.push(entry);\n    return entry;\n  }\n\n  function newTurn(line) {\n    const turn = { step: step('turn', 'Turn', line), items: new Map() };\n    thread.turn = turn;\n    thread.lastTurn = turn.step;\n    return turn;\n  }\n\n  function finishTurn(entry) {\n    const turn = entry.turn;\n    if (!turn) return;\n    if (turn.step.state === 'pending') {\n      warn('incomplete_turn', 'No terminal event was captured for this turn.', turn.step.line);\n    }\n    const pending = [...turn.items.values()].filter(item => item.state === 'pending');\n    if (pending.length) {\n      warn('incomplete_items', pending.length + ' item(s) have no confirmed outcome.', pending[0].line);\n    }\n    entry.turn = null;\n  }\n\n  for (const [index, raw] of lines.entries()) {\n    if (!raw.trim()) continue;\n    const line = index + 1;\n    let event;\n    try {\n      event = JSON.parse(raw);\n    } catch {\n      if (groups.length && line === lines.length) {\n        warn('invalid_final_line', 'The final line contains incomplete or invalid JSON.', line, 'error');\n        break;\n      }\n      throw new Error('Invalid Codex JSON on line ' + line + '.');\n    }\n    if (typeof event?.type !== 'string') throw new Error('Expected a Codex event on line ' + line + '.');\n    if (!isCodexEvent(event)) {\n      warn('unknown_event', 'Skipped an unrecognized event type.', line);\n      continue;\n    }\n    if (event.type === 'thread.started') {\n      if (typeof event.thread_id !== 'string' || !event.thread_id) {\n        throw new Error('Expected a Codex thread identifier on line ' + line + '.');\n      }\n      thread = threads.get(event.thread_id) ?? newThread(event.thread_id, line);\n      continue;\n    }\n    if (!thread) {\n      thread = newThread(null, line);\n      warn('missing_thread_start', 'The capture has events before its first thread marker.', line);\n    }\n    if (event.type === 'turn.started') {\n      finishTurn(thread);\n      newTurn(line);\n      continue;\n    }\n    if (event.type === 'error') {\n      // The Rust processor can continue after reporting a stream error.\n      const error = step('stream-error', 'Stream error', line, thread.turn?.step.id);\n      error.state = 'error';\n      error.endLine = line;\n      continue;\n    }\n    if (event.type.startsWith('item.') &&\n        (typeof event.item?.id !== 'string' || !event.item.id || typeof event.item.type !== 'string')) {\n      warn('invalid_item', 'Skipped an item without a type or identifier.', line, 'error');\n      continue;\n    }\n    if (!thread.turn && event.type === 'item.completed' && event.item.type === 'error') {\n      // Config warnings can be emitted before the first turn.\n      const notice = step('notice', 'Agent notice', line);\n      notice.state = 'event';\n      notice.endLine = line;\n      continue;\n    }\n    if (!thread.turn && event.type.startsWith('turn.') && thread.lastTurn) {\n      warn('unmatched_turn_end', 'Skipped a turn outcome following an already closed turn.', line);\n      continue;\n    }\n    if (!thread.turn) {\n      newTurn(line);\n      warn('missing_turn_start', 'A turn was inferred from events without a start marker.', line);\n    }\n    const turn = thread.turn;\n    if (event.type === 'turn.completed' || event.type === 'turn.failed') {\n      turn.step.state = event.type === 'turn.completed' ? 'ok' : 'error';\n      turn.step.endLine = line;\n      for (const [key, target] of USAGE) {\n        const value = event.usage?.[key];\n        if (Number.isSafeInteger(value) && value >= 0) turn.step.details[target] = value;\n      }\n      finishTurn(thread);\n      continue;\n    }\n    const { item } = event;\n    const [kind, label] = ITEMS.get(item.type) ?? ['item', 'Other item'];\n    let entry = turn.items.get(item.id);\n    if (!entry) {\n      entry = step(kind, label, line, turn.step.id);\n      turn.items.set(item.id, entry);\n      if (event.type === 'item.updated') warn('missing_item_start', 'Item update has no captured start.', line);\n      if (!ITEMS.has(item.type)) warn('unknown_item', 'Unrecognized item type shown as Other item.', line);\n    } else if (entry.endLine !== undefined || entry.label !== label) {\n      warn('conflicting_item', 'Skipped an event for a closed item or a conflicting type.', line);\n      continue;\n    }\n    entry.details = itemDetails(item);\n    if (event.type === 'item.completed') {\n      entry.state = itemOutcome(item, entry.details);\n      if (entry.state !== 'pending') entry.endLine = line;\n      if (entry.state === 'pending' || (entry.state === 'event' && STATUS_ITEMS.has(item.type))) {\n        warn('uncertain_outcome', 'The terminal item event contains an unresolved status.', line);\n      }\n    }\n  }\n  for (const entry of threads.values()) {\n    finishTurn(entry);\n    if (!entry.group.steps.length) {\n      warn('empty_thread', 'This thread contains no captured steps.', entry.line);\n    }\n  }\n  if (!groups.length) throw new Error('The capture contains no recognized Codex events.');\n  return { format: 'codex', groups, diagnostics };\n}\n\nreturn { isCodexEvent, parseCodex };\n})();\n// src/otlp.mjs\nconst __inboxModule3 = (() => {\nconst MAX_SPANS = 20_000;\nconst MAX_UINT64 = (1n \u003c\u003c 64n) - 1n;\nconst MAX_SAFE_COUNT = BigInt(Number.MAX_SAFE_INTEGER);\nconst NANOS_PER_MS = 1_000_000;\n\nconst SPAN_KINDS = new Map([\n  [0, 'Unspecified'],\n  [1, 'Internal'],\n  [2, 'Server'],\n  [3, 'Client'],\n  [4, 'Producer'],\n  [5, 'Consumer'],\n]);\n\n// Span names and operation attributes can contain user-supplied values. All\n// display labels are constants, including the fallback for unknown operations.\nconst OPERATIONS = new Map([\n  ['chat', ['model', 'Chat']],\n  ['text_completion', ['model', 'Text completion']],\n  ['generate_content', ['model', 'Generate content']],\n  ['embeddings', ['model', 'Embeddings']],\n  ['realtime_inference', ['model', 'Realtime inference']],\n  ['user_speech', ['model', 'User speech']],\n  ['fetch_response', ['span', 'Fetch response']],\n  ['create_agent', ['agent', 'Create agent']],\n  ['invoke_agent', ['agent', 'Invoke agent']],\n  ['invoke_workflow', ['agent', 'Invoke workflow']],\n  ['execute_tool', ['tool', 'Execute tool']],\n  ['retrieval', ['retrieval', 'Retrieval']],\n]);\n\nconst OPERATION_KEY = 'gen_ai.operation.name';\nconst CACHE_WRITE_KEY = 'gen_ai.usage.cache_write.input_tokens';\nconst LEGACY_CACHE_WRITE_KEY = 'gen_ai.usage.cache_creation.input_tokens';\nconst USAGE_FIELDS = new Map([\n  ['gen_ai.usage.input_tokens', 'inputTokens'],\n  ['gen_ai.usage.output_tokens', 'outputTokens'],\n  ['gen_ai.usage.cache_read.input_tokens', 'cacheReadInputTokens'],\n  [CACHE_WRITE_KEY, 'cacheWriteInputTokens'],\n  ['gen_ai.usage.reasoning.output_tokens', 'reasoningOutputTokens'],\n]);\n\nconst TRACE_ID = /^[0-9a-f]{32}$/i;\nconst SPAN_ID = /^[0-9a-f]{16}$/i;\n\nfunction hexId(value, pattern) {\n  return typeof value === 'string' && pattern.test(value) && /[^0]/.test(value)\n    ? value.toLowerCase()\n    : null;\n}\n\nfunction uint64(value) {\n  // Modern epoch timestamps cannot fit in a safe JS number. Reject an already\n  // rounded JSON number instead of inventing precision for relative timings.\n  const n = typeof value === 'number' && Number.isSafeInteger(value) ? BigInt(value)\n    : typeof value === 'string' && /^[0-9]{1,20}$/.test(value) ? BigInt(value)\n    : -1n;\n  return n >= 0n && n \u003c= MAX_UINT64 ? n : null;\n}\n\nfunction attributesOf(span, diagnostics) {\n  const attributes = new Map();\n  if (!Array.isArray(span.attributes)) return attributes;\n  for (const attribute of span.attributes) {\n    const key = attribute?.key;\n    if (key !== OPERATION_KEY && key !== LEGACY_CACHE_WRITE_KEY && !USAGE_FIELDS.has(key)) continue;\n    if (attributes.has(key)) {\n      diagnostics.add('duplicate-attribute', 'A supported attribute appears more than once. The first value is used.');\n      continue;\n    }\n    attributes.set(key, attribute.value);\n  }\n  return attributes;\n}\n\nfunction usageCount(attributes, key, diagnostics) {\n  if (!attributes.has(key)) return null;\n  const count = uint64(attributes.get(key)?.intValue);\n  if (count === null || count > MAX_SAFE_COUNT) {\n    diagnostics.add('invalid-token-count', 'A token count is outside the supported non-negative safe integer range.');\n    return null;\n  }\n  return Number(count);\n}\n\nfunction spanDetails(span, attributes, kind, diagnostics) {\n  const spanKind = SPAN_KINDS.get(span.kind ?? 0) ?? 'Unspecified';\n  const details = { spanKind };\n  // Keep model usage separate from agent aggregates to avoid double counting.\n  if (kind !== 'model') return details;\n  for (const [key, field] of USAGE_FIELDS) {\n    const count = usageCount(attributes, key, diagnostics);\n    if (count !== null) details[field] = count;\n  }\n  const legacyCount = usageCount(attributes, LEGACY_CACHE_WRITE_KEY, diagnostics);\n  if (legacyCount !== null) {\n    if (details.cacheWriteInputTokens === undefined) {\n      details.cacheWriteInputTokens = legacyCount;\n    } else if (details.cacheWriteInputTokens !== legacyCount) {\n      diagnostics.add('conflicting-cache-usage', 'Cache write fields disagree. The current cache write value is used.');\n    }\n  }\n  return details;\n}\n\nfunction parseSpan(span, index, diagnostics) {\n  const traceId = hexId(span?.traceId, TRACE_ID);\n  const rawId = hexId(span?.spanId, SPAN_ID);\n  if (traceId === null || rawId === null) {\n    diagnostics.add('invalid-span-id', 'A span has an invalid trace or span identifier and was skipped.', 'error');\n    return null;\n  }\n  const hasParent = span.parentSpanId !== undefined && span.parentSpanId !== '';\n  const rawParentId = hasParent ? hexId(span.parentSpanId, SPAN_ID) : null;\n  if (hasParent && rawParentId === null) {\n    diagnostics.add('invalid-parent-id', 'An invalid parent identifier was omitted.');\n  }\n  const start = uint64(span.startTimeUnixNano);\n  const end = uint64(span.endTimeUnixNano);\n  const duration = start !== null && end !== null && end >= start ? end - start : null;\n  if (duration === null) {\n    diagnostics.add('invalid-span-time',\n      'A span duration is unavailable because its timestamps are missing, invalid, or reversed.', 'error');\n  }\n  const status = span.status?.code ?? 0;\n  const state = status === 2 ? 'error' : status === 1 ? 'ok' : 'event';\n  const attributes = attributesOf(span, diagnostics);\n  const operation = OPERATIONS.get(attributes.get(OPERATION_KEY)?.stringValue);\n  const spanKind = SPAN_KINDS.get(span.kind ?? 0) ?? 'Unspecified';\n  const [kind, label] = operation ?? ['span', `${spanKind} span`];\n  return {\n    traceId, rawId, rawParentId, index, start, duration, kind, label, state,\n    details: spanDetails(span, attributes, kind, diagnostics),\n  };\n}\n\nfunction compareStart(a, b) {\n  if (a.start === b.start) return a.index - b.index;\n  if (a.start === null) return 1;\n  if (b.start === null) return -1;\n  return a.start \u003c b.start ? -1 : 1;\n}\n\nfunction resolveParents(spans, diagnostics) {\n  const byId = new Map(spans.map(span => [span.rawId, span]));\n  for (const span of spans) {\n    if (span.rawParentId !== null && !byId.has(span.rawParentId)) {\n      span.rawParentId = null;\n      diagnostics.add('missing-parent', 'A span parent is absent from its trace. The span is shown as a root.');\n    }\n  }\n\n  // Iterative parent walks avoid a recursion limit on deep recorded traces.\n  // A single back-edge removal per cycle preserves an inspectable forest.\n  const visited = new Set();\n  for (const span of spans) {\n    const trail = new Set();\n    let current = span;\n    while (current !== undefined && !visited.has(current.rawId)) {\n      trail.add(current.rawId);\n      if (trail.has(current.rawParentId)) {\n        current.rawParentId = null;\n        diagnostics.add('cyclic-parent', 'A parent cycle was broken so the trace can be inspected.', 'error');\n      }\n      current = byId.get(current.rawParentId);\n    }\n    for (const id of trail) visited.add(id);\n  }\n}\n\nfunction traceGroup(byId, index, diagnostics) {\n  const spans = [...byId.values()].sort(compareStart);\n  resolveParents(spans, diagnostics);\n  const displayIds = new Map(spans.map((span, i) => [span.rawId, `s${i + 1}`]));\n  const origin = spans[0].start;\n  return {\n    id: `t${index}`,\n    label: `Trace ${index}`,\n    steps: spans.map(span => ({\n      id: displayIds.get(span.rawId),\n      parentId: displayIds.get(span.rawParentId) ?? null,\n      kind: span.kind,\n      label: span.label,\n      state: span.state,\n      startMs: span.start === null ? null : Number(span.start - origin) / NANOS_PER_MS,\n      durationMs: span.duration === null ? null : Number(span.duration) / NANOS_PER_MS,\n      details: span.details,\n    })),\n  };\n}\n\nfunction parseOtlp(value) {\n  const traces = new Map();\n  const byCode = new Map();\n  const diagnostics = {\n    add(code, message, severity = 'warning') {\n      const previous = byCode.get(code);\n      if (previous) previous.count += 1;\n      else byCode.set(code, { code, message, severity, count: 1 });\n    },\n  };\n  const array = (object, key) => {\n    if (object && typeof object === 'object' && !Array.isArray(object)) {\n      if (object[key] === undefined) return [];\n      if (Array.isArray(object[key])) return object[key];\n    }\n    diagnostics.add('invalid-otlp-shape', 'An OTLP resource, scope, or span list has the wrong shape.', 'error');\n    return [];\n  };\n  let count = 0;\n  resources: for (const resource of array(value, 'resourceSpans')) {\n    for (const scope of array(resource, 'scopeSpans')) {\n      for (const input of array(scope, 'spans')) {\n        count += 1;\n        if (count > MAX_SPANS) {\n          diagnostics.add('span-limit', 'The OTLP input exceeds the 20,000 span limit.', 'error');\n          break resources;\n        }\n        const span = parseSpan(input, count, diagnostics);\n        if (span === null) continue;\n        if (!traces.has(span.traceId)) traces.set(span.traceId, new Map());\n        const spans = traces.get(span.traceId);\n        if (spans.has(span.rawId)) {\n          diagnostics.add('duplicate-span', 'A span identifier was repeated within a trace. The first span is shown.', 'error');\n          continue;\n        }\n        spans.set(span.rawId, span);\n      }\n    }\n  }\n  const groups = [...traces.values()].map((spans, i) => traceGroup(spans, i + 1, diagnostics));\n  if (count === 0) diagnostics.add('empty-traces', 'The OTLP input contains no spans.', 'error');\n  return {\n    format: 'otlp',\n    groups,\n    diagnostics: [...byCode.values()].map(({ count: occurrences, ...issue }) => ({\n      ...issue,\n      message: occurrences === 1 ? issue.message : `${issue.message} (${occurrences} occurrences)`,\n    })),\n  };\n}\n\nreturn { parseOtlp };\n})();\n// src/t3-snapshot.mjs\nconst __inboxModule4 = (() => {\n// t3 thread show --json, tag v0.1.14-nightly.20261201.5550:\n// apps/server/src/cli/thread.ts, packages/contracts/src/{orchestratorMcp,orchestrationV2}.ts.\nconst statuses = new Set(['idle', 'preparing', 'queued', 'starting', 'running', 'waiting',\n  'completed', 'interrupted', 'failed', 'cancelled', 'rolled_back']);\nconst messageRoles = new Set(['user', 'assistant', 'system']);\nconst object = value => value !== null && typeof value === 'object' && !Array.isArray(value);\nconst identifier = value => typeof value === 'string' && value.trim().length > 0;\nconst count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;\n\nfunction isT3Snapshot(value) {\n  if (!object(value) || !object(value.thread)) return false;\n  const { thread } = value;\n  return identifier(thread.threadId) && identifier(thread.projectId) && identifier(thread.providerInstanceId) &&\n    Object.hasOwn(thread, 'latestRunId') && Object.hasOwn(value, 'messages') && Object.hasOwn(value, 'error');\n}\n\nfunction parseT3Snapshot(value) {\n  const { thread, messages, error } = value;\n  const snapshot = {\n    status: statuses.has(thread.status) ? thread.status : null,\n    runCount: count(thread.runCount),\n    itemCount: count(thread.itemCount),\n    pendingRequestCount: count(thread.pendingRequestCount),\n    hasError: error === null ? false : typeof error === 'string' ? error.trim().length > 0 : null,\n  };\n  const validMessages = Array.isArray(messages) && messages.every(message =>\n    object(message) && messageRoles.has(message.role) && typeof message.text === 'string' &&\n    (message.runId === null || identifier(message.runId)));\n  const incomplete = Object.values(snapshot).includes(null) || !validMessages;\n  return {\n    format: 't3-snapshot',\n    groups: [{ id: 'snapshot-1', label: 'T3 thread', steps: [], snapshot }],\n    diagnostics: incomplete ? [{ code: 'invalid_t3_snapshot', severity: 'error',\n      message: 'The T3 snapshot has missing or unsupported fields.' }] : [],\n  };\n}\n\nreturn { isT3Snapshot, parseT3Snapshot };\n})();\n// src/workbench.mjs\nconst __inboxModule5 = (() => {\nconst { parseAcp } = __inboxModule1;\nconst { isCodexEvent, parseCodex } = __inboxModule2;\nconst { parseCodexHistory } = __inboxModule0;\nconst { parseOtlp } = __inboxModule3;\nconst { isT3Snapshot, parseT3Snapshot } = __inboxModule4;\n\nconst MAX_INPUT_BYTES = 10 * 1024 * 1024;\nconst DEFAULT_POLICY = Object.freeze({ maxIncreaseMs: 100, maxIncreasePercent: 25 });\n\nfunction parseLines(source) {\n  const firstLine = source.trimStart().split('\\n', 1)[0];\n  let event;\n  try {\n    event = JSON.parse(firstLine);\n  } catch {\n    return parseAcp(source);\n  }\n  if (event?.type === 'session_meta') return parseCodexHistory(source);\n  return isCodexEvent(event) ? parseCodex(source) : parseAcp(source);\n}\n\nfunction normalizeTrace(text) {\n  if (typeof text !== 'string' || !text.trim()) throw new Error('Provide a Codex, ACP, or OTLP run file.');\n  if (text.length > MAX_INPUT_BYTES || new TextEncoder().encode(text).length > MAX_INPUT_BYTES) {\n    throw new Error('Capture exceeds the 10 MiB limit.');\n  }\n  const source = text.replace(/^\\uFEFF/, '');\n  let value;\n  try {\n    value = JSON.parse(source);\n  } catch {\n    if (/^\\s*\\[/.test(source) || /^\\s*\\{\\s*\"resourceSpans\"\\s*:/.test(source)) {\n      throw new Error('Malformed OTLP JSON capture.');\n    }\n    return parseLines(source);\n  }\n  if (value && typeof value === 'object' && Object.hasOwn(value, 'resourceSpans')) return parseOtlp(value);\n  if (isT3Snapshot(value)) return parseT3Snapshot(value);\n  if (value && typeof value === 'object' && Object.hasOwn(value, 'connection')) return parseAcp(source);\n  if (isCodexEvent(value)) return parseCodex(source);\n  if (value?.type === 'session_meta') return parseCodexHistory(source);\n  throw new Error('Unsupported run file. Use a Codex session or CLI log, ACP JSONL, an OTLP/HTTP JSON trace, or T3 thread show JSON.');\n}\n\nfunction selectGroup(trace, id) {\n  const group = trace.groups.find(entry => entry.id === id);\n  if (!group) throw new Error('Unknown group identifier. Inspect the trace to list available groups.');\n  return { ...trace, groups: [group] };\n}\n\nfunction childrenByParent(steps) {\n  const children = new Map();\n  for (const step of steps) {\n    let siblings = children.get(step.parentId);\n    if (!siblings) {\n      siblings = [];\n      children.set(step.parentId, siblings);\n    }\n    siblings.push(step);\n  }\n  return children;\n}\n\nfunction indexSiblings(steps) {\n  const occurrences = new Map();\n  const indexed = new Map();\n  for (const step of steps) {\n    const signature = JSON.stringify([step.kind, step.label, step.details?.direction]);\n    const occurrence = (occurrences.get(signature) ?? 0) + 1;\n    occurrences.set(signature, occurrence);\n    indexed.set(signature + ':' + occurrence, { step, occurrence });\n  }\n  return indexed;\n}\n\nfunction metadataEqual(baseline, candidate) {\n  const left = Object.entries(baseline ?? {}).sort(([a], [b]) => a \u003c b ? -1 : Number(a > b));\n  const right = Object.entries(candidate ?? {}).sort(([a], [b]) => a \u003c b ? -1 : Number(a > b));\n  return JSON.stringify(left) === JSON.stringify(right);\n}\n\nfunction isFailure(state) {\n  return state === 'error' || state === 'pending';\n}\n\nfunction diff(a, b, policy, orderChanged) {\n  const reasons = [];\n  let regression = false;\n  if (a.state !== b.state) {\n    reasons.push('State changed from ' + a.state + ' to ' + b.state);\n    regression = b.state === 'error' || (!isFailure(a.state) && b.state === 'pending');\n  }\n  const deltaMs = a.durationMs !== null && b.durationMs !== null\n    ? b.durationMs - a.durationMs : null;\n  if (deltaMs !== null && deltaMs > policy.maxIncreaseMs &&\n      (a.durationMs === 0 || deltaMs / a.durationMs * 100 > policy.maxIncreasePercent)) {\n    reasons.push('Duration increase exceeded both latency limits');\n    regression = true;\n  }\n  if ((a.durationMs === null) !== (b.durationMs === null)) reasons.push('Timing availability changed');\n  if (!metadataEqual(a.details, b.details)) reasons.push('Structural metadata changed');\n  if (orderChanged) {\n    reasons.push('Relative order changed');\n    regression = true;\n  }\n  return { reasons, regression, deltaMs };\n}\n\n/**\n * Pairs each group by parent, step kind, safe label, direction and occurrence.\n * The walk stays iterative so deeply nested captures do not grow the call stack.\n */\nfunction compareTraces(baseline, candidate, options = {}) {\n  if (baseline.format === 't3-snapshot' || candidate.format === 't3-snapshot') {\n    throw new Error('T3 thread snapshots contain no recorded step history to compare.');\n  }\n  if (baseline.format !== candidate.format) throw new Error('Compare captures with the same format.');\n  if ([baseline, candidate].some(trace => trace.diagnostics.some(item => item.code === 'history_truncated'))) {\n    throw new Error('A Codex session has a truncated final record. Use a complete file to compare.');\n  }\n  if (baseline.groups.length !== 1 || candidate.groups.length !== 1) {\n    throw new Error('Select one trace or session on each side before comparing.');\n  }\n  const policy = { ...DEFAULT_POLICY, ...options };\n  for (const key of Object.keys(DEFAULT_POLICY)) {\n    if (!Number.isFinite(policy[key]) || policy[key] \u003c 0) {\n      throw new Error('Latency limits must be finite, nonnegative numbers.');\n    }\n  }\n\n  const left = baseline.groups[0].steps;\n  const right = candidate.groups[0].steps;\n  const leftChildren = childrenByParent(left);\n  const rightChildren = childrenByParent(right);\n  const counts = { baseline: left.length, candidate: right.length, matched: 0, added: 0,\n    removed: 0, changed: 0, regressions: 0 };\n  const changes = [];\n  const queue = [{ a: null, b: null, ancestry: [] }];\n  for (let cursor = 0; cursor \u003c queue.length; cursor++) {\n    const { a, b, ancestry } = queue[cursor];\n    const before = indexSiblings(a === false ? [] : leftChildren.get(a) ?? []);\n    const after = indexSiblings(b === false ? [] : rightChildren.get(b) ?? []);\n    const sharedAfter = [...after.keys()].filter(key => before.has(key));\n    let sharedBeforeIndex = 0;\n\n    for (const key of new Set([...before.keys(), ...after.keys()])) {\n      const previous = before.get(key);\n      const current = after.get(key);\n      const previousStep = previous?.step ?? null;\n      const currentStep = current?.step ?? null;\n      const { step, occurrence } = previous ?? current;\n      const parents = [...ancestry, step.label + ' #' + occurrence];\n      const path = parents.join(' › ');\n      queue.push({ a: previousStep?.id ?? false, b: currentStep?.id ?? false,\n        ancestry: parents.length >= 7 ? ['…', ...parents.slice(-5)] : parents });\n\n      let change, result;\n      if (!previousStep) {\n        change = 'added';\n        result = { reasons: [isFailure(currentStep.state) ? 'New step is ' + currentStep.state : 'New step'],\n          regression: isFailure(currentStep.state), deltaMs: null };\n      } else if (!currentStep) {\n        change = 'removed';\n        result = { reasons: ['Baseline step is missing'], regression: true, deltaMs: null };\n      } else {\n        counts.matched++;\n        const orderChanged = sharedAfter[sharedBeforeIndex++] !== key && baseline.format === 'acp';\n        result = diff(previousStep, currentStep, policy, orderChanged);\n        if (!result.reasons.length) continue;\n        change = 'changed';\n      }\n      counts[change]++;\n      if (result.regression) counts.regressions++;\n      changes.push({ change, kind: step.kind, label: step.label, path,\n        baseline: previousStep, candidate: currentStep, ...result });\n    }\n  }\n\n  const diagnostics = {\n    baseline: baseline.diagnostics,\n    candidate: candidate.diagnostics,\n  };\n  const hasInvalidGraph = Object.values(diagnostics).some(items => items.some(item => item.severity === 'error'));\n  return { format: baseline.format, passed: counts.regressions === 0 && !hasInvalidGraph,\n    policy: { maxIncreaseMs: policy.maxIncreaseMs, maxIncreasePercent: policy.maxIncreasePercent },\n    counts, changes, diagnostics };\n}\n\nreturn { MAX_INPUT_BYTES, DEFAULT_POLICY, normalizeTrace, selectGroup, compareTraces };\n})();\n// src/capture-reader.mjs\nconst __inboxModule6 = (() => {\nconst { createCodexHistoryReader, readHistoryGitAnchor } = __inboxModule0;\nconst { MAX_INPUT_BYTES, normalizeTrace } = __inboxModule5;\n\nconst MAX_HISTORY_BYTES = 64 * 1024 * 1024;\nconst DECODE_BLOCK_BYTES = 64 * 1024;\n\nfunction isHistoryHeader(line) {\n  try { return JSON.parse(line)?.type === 'session_meta'; } catch { return false; }\n}\n\nfunction checkCaptureSize(size) {\n  if (size > MAX_HISTORY_BYTES) throw new Error('Capture exceeds the 64 MiB limit.');\n}\n\nfunction decode(decoder, bytes) {\n  try {\n    return bytes === undefined ? decoder.decode() : decoder.decode(bytes, { stream: true });\n  } catch {\n    throw new Error('Capture must be valid UTF-8.');\n  }\n}\n\nasync function readHistoryAnchorStream(chunks, { size } = {}) {\n  checkCaptureSize(size);\n  const decoder = new TextDecoder('utf-8', { fatal: true });\n  let bytesRead = 0, tail = '';\n  for await (const chunk of chunks) {\n    bytesRead += chunk.byteLength;\n    checkCaptureSize(bytesRead);\n    let start = 0;\n    for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {\n      // Decode through the newline only. Later rows aren't evidence about the starting commit.\n      tail += decode(decoder, chunk.subarray(start, end + 1));\n      if (tail.trim()) return readHistoryGitAnchor(tail);\n      tail = '';\n      start = end + 1;\n    }\n    tail += decode(decoder, chunk.subarray(start));\n  }\n  return readHistoryGitAnchor(tail + decode(decoder));\n}\n\nasync function readTraceStream(chunks, { size, onProgress } = {}) {\n  checkCaptureSize(size);\n  const decoder = new TextDecoder('utf-8', { fatal: true });\n  let format, history, leadingBlankLines = 0, bytesRead = 0, tail = '', fallback = '';\n\n  function checkOrdinarySize() {\n    if (bytesRead > MAX_INPUT_BYTES || size > MAX_INPUT_BYTES) throw new Error('Capture exceeds the 10 MiB limit.');\n  }\n\n  function acceptLine(line) {\n    if (format === undefined) {\n      if (!line.trim()) {\n        leadingBlankLines++;\n        return;\n      }\n      format = isHistoryHeader(line) ? 'history' : 'ordinary';\n      if (format === 'ordinary') {\n        checkOrdinarySize();\n        return;\n      }\n      fallback = '';\n      history = createCodexHistoryReader(leadingBlankLines);\n    }\n    history.push(line);\n  }\n\n  function consume(text) {\n    if (format !== 'history') {\n      if (format === 'ordinary') checkOrdinarySize();\n      // Keep the original small input for formats whose parser needs the entire document.\n      fallback = bytesRead \u003c= MAX_INPUT_BYTES ? fallback + text : '';\n      if (format === 'ordinary') return;\n    }\n    let start = 0;\n    for (let end = text.indexOf('\\n'); end !== -1; end = text.indexOf('\\n', start)) {\n      acceptLine(tail + text.slice(start, end));\n      tail = '';\n      if (format === 'ordinary') return;\n      start = end + 1;\n    }\n    tail += text.slice(start);\n  }\n\n  for await (const chunk of chunks) {\n    checkCaptureSize(bytesRead + chunk.byteLength);\n    // An iterable may supply a whole file as one chunk. Decode only a window at a time.\n    for (let start = 0; start \u003c chunk.byteLength; start += DECODE_BLOCK_BYTES) {\n      const block = chunk.subarray(start, start + DECODE_BLOCK_BYTES);\n      bytesRead += block.byteLength;\n      consume(decode(decoder, block));\n    }\n    onProgress?.({ bytesRead, totalBytes: size });\n  }\n  consume(decode(decoder));\n  if (tail) acceptLine(tail);\n  if (format === 'history') return history.finish();\n  checkOrdinarySize();\n  return normalizeTrace(fallback);\n}\n\nreturn { MAX_HISTORY_BYTES, readHistoryAnchorStream, readTraceStream };\n})();\n// src/review.mjs\nconst __inboxModule7 = (() => {\nconst OUTCOMES = {\n  invalid: 'Capture needs review',\n  failed: 'Turn failed',\n  stopped: 'Turn stopped',\n  incomplete: 'Capture incomplete',\n  issues: 'Failed steps found',\n  finishedWithIssues: 'Finished with failed steps',\n  finished: 'Run finished',\n  observed: 'Steps captured',\n  snapshot: 'Thread state recorded',\n  snapshotRequests: 'Pending requests at export',\n  snapshotWaiting: 'Thread was waiting at export',\n  snapshotError: 'Failure or error reported at export',\n  snapshotStopped: 'Thread was interrupted, cancelled or rolled back',\n};\n\nconst FORMATS = { acp: 'ACP', codex: 'Codex CLI', 'codex-history': 'Codex session', otlp: 'OpenTelemetry',\n  't3-snapshot': 'T3 Code thread snapshot' };\n\nfunction snapshotOutcome(snapshot, diagnostics) {\n  if (diagnostics.some(item => item.severity === 'error')) return 'invalid';\n  if (snapshot.hasError || snapshot.status === 'failed') return 'snapshotError';\n  if (snapshot.pendingRequestCount > 0) return 'snapshotRequests';\n  if (['interrupted', 'cancelled', 'rolled_back'].includes(snapshot.status)) return 'snapshotStopped';\n  if (snapshot.status === 'waiting') return 'snapshotWaiting';\n  return 'snapshot';\n}\n\nfunction snapshotFacts(summary) {\n  if (summary.format !== 't3-snapshot') return [];\n  const { status, runCount, itemCount, pendingRequestCount, hasError } = summary.snapshot;\n  const count = value => Number.isSafeInteger(value) ? String(value) : 'Unknown';\n  return [\n    ['Thread state at export', status ?? 'Unknown'],\n    ['Runs in thread', count(runCount)],\n    ['Items in thread', count(itemCount)],\n    ['Pending requests', count(pendingRequestCount)],\n    ['Error reported', hasError == null ? 'Unknown' : hasError ? 'Yes' : 'No'],\n  ];\n}\n\nfunction evidence(step) {\n  if (!step) return null;\n  const result = { id: step.id, label: step.label, state: step.state };\n  if (Number.isSafeInteger(step.endLine ?? step.line)) result.line = step.endLine ?? step.line;\n  if (Number.isSafeInteger(step.details?.exitCode)) result.exitCode = step.details.exitCode;\n  return result;\n}\n\nfunction summarizeRun(format, group, diagnostics = []) {\n  const counts = { steps: group.steps.length, successful: 0, failed: 0, pending: 0 };\n  if (format === 't3-snapshot') {\n    const { status, runCount, itemCount, pendingRequestCount, hasError } = group.snapshot;\n    const snapshot = { status, runCount, itemCount, pendingRequestCount, hasError };\n    const outcome = snapshotOutcome(snapshot, diagnostics);\n    return { format, group: group.label, outcome, outcomeLabel: OUTCOMES[outcome], snapshot,\n      counts, firstFailure: null, lastSuccess: null, usage: {} };\n  }\n  const turns = [];\n  const codex = format === 'codex' || format === 'codex-history';\n  let firstFailure, lastSuccess;\n  let firstOrder = Infinity;\n  let lastOrder = -Infinity;\n  for (const [index, step] of group.steps.entries()) {\n    const order = codex ? step.endLine ?? step.line ?? index + 1 : index;\n    if (step.kind === 'turn') turns.push(step);\n    if (step.state === 'error') {\n      counts.failed++;\n      if (order \u003c firstOrder) {\n        firstOrder = order;\n        firstFailure = step;\n      }\n    } else if (step.state === 'ok') {\n      counts.successful++;\n      if (step.kind !== 'turn' && order >= lastOrder) {\n        lastOrder = order;\n        lastSuccess = step;\n      }\n    } else if (step.state === 'pending') {\n      counts.pending++;\n    }\n  }\n\n  const completed = turns.filter(step => step.state === 'ok');\n  const latest = turns.at(-1);\n  const ended = latest?.state === 'ok';\n  let outcome = 'observed';\n  if (diagnostics.some(item => item.severity === 'error')) outcome = 'invalid';\n  else if (diagnostics.some(item => item.code === 'history_truncated')) outcome = 'incomplete';\n  else if (latest?.state === 'error') outcome = 'failed';\n  else if (latest?.details?.status === 'aborted') outcome = 'stopped';\n  else if (codex ? !ended : counts.pending > 0) outcome = 'incomplete';\n  else if (counts.failed) outcome = ended ? 'finishedWithIssues' : 'issues';\n  else if (ended) outcome = 'finished';\n\n  const usage = {};\n  if (completed.length) {\n    const latestCompleted = completed.reduce((latest, step) =>\n      (step.endLine ?? step.line) > (latest.endLine ?? latest.line) ? step : latest);\n    for (const key of ['inputTokens', 'outputTokens', 'cachedInputTokens']) {\n      const count = latestCompleted.details?.[key];\n      if (Number.isSafeInteger(count) && count >= 0) usage[key] = count;\n    }\n  }\n\n  return { format, group: group.label, outcome, outcomeLabel: OUTCOMES[outcome], counts,\n    firstFailure: evidence(firstFailure), lastSuccess: evidence(lastSuccess), usage };\n}\n\nfunction describeEvidence(step) {\n  const line = step.line === undefined ? '' : ' (line ' + step.line + ')';\n  const exit = step.exitCode === undefined ? '' : ', exit code ' + step.exitCode;\n  return step.label + line + exit;\n}\n\nfunction formatHandoff(summary) {\n  const { format, group, outcomeLabel, counts, firstFailure, lastSuccess, usage } = summary;\n  if (format === 't3-snapshot') {\n    const lines = ['# T3 Code thread snapshot', '', '- Review: ' + outcomeLabel];\n    for (const [label, value] of snapshotFacts(summary)) lines.push('- ' + label + ': ' + value);\n    lines.push('', 'This snapshot records thread-level facts at export. Open the original thread for its current state and step history.');\n    return lines.join('\\n') + '\\n';\n  }\n  const lines = [\n    '# Agent run handoff',\n    '',\n    '- Run: ' + FORMATS[format] + ' · ' + group,\n    '- Outcome: ' + outcomeLabel,\n    '- Steps: ' + counts.steps + ' recorded, ' + counts.successful + ' successful, ' +\n      counts.failed + ' failed, ' + counts.pending + ' awaiting an observed outcome',\n  ];\n  if (firstFailure) lines.push('- First observed failure: ' + describeEvidence(firstFailure));\n  if (lastSuccess) lines.push('- Last successful step: ' + describeEvidence(lastSuccess));\n  if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {\n    lines.push('- Usage reported at last completed turn: ' + usage.inputTokens + ' input, ' +\n      usage.outputTokens + ' output tokens');\n  }\n  return lines.join('\\n') + '\\n';\n}\n\nreturn { snapshotFacts, summarizeRun, formatHandoff };\n})();\n// src/collection.mjs\nconst __inboxModule8 = (() => {\nconst { summarizeRun } = __inboxModule7;\n\nconst MAX_COLLECTION_FILES = 32;\nconst MAX_COLLECTION_GROUPS = 20_000;\nconst limitMessage = 'Select up to 32 capture files.';\nconst formats = new Set(['codex', 'codex-history', 'acp', 'otlp', 't3-snapshot']);\nconst ordinaryOutcomes = new Set(['finished', 'observed', 'snapshot']);\nconst activeSnapshotStates = new Set(['preparing', 'queued', 'starting', 'running']);\n\n// Classify the evidence in a saved capture. Even a running T3 thread may have\n// moved on since export, and a partial trace cannot tell us if anything is live.\nfunction classifyRun(summary) {\n  if (!summary) return 'unreadable';\n  if (summary.outcome === 'invalid') return 'unclear';\n  if (summary.format === 't3-snapshot') {\n    if (summary.outcome === 'snapshotError') return 'failed';\n    if (summary.outcome === 'snapshotWaiting' || summary.outcome === 'snapshotRequests') return 'waiting';\n    if (summary.outcome === 'snapshotStopped') return 'stopped';\n    if (summary.snapshot.status === 'completed') return 'finished';\n    return activeSnapshotStates.has(summary.snapshot.status) ? 'recorded-active' : 'unclear';\n  }\n  if (summary.outcome === 'failed' || summary.counts.failed > 0) return 'failed';\n  if (summary.outcome === 'stopped') return 'stopped';\n  return summary.outcome === 'finished' && !summary.counts.pending ? 'finished' : 'unclear';\n}\n\nfunction selectReportRows(report, indices) {\n  const selected = new Set(indices);\n  const included = report.rows.filter((_, index) => selected.has(index));\n  const files = [...new Set(included.map(row => row.fileIndex))].sort((a, b) => a - b);\n  const fileNumbers = new Map(files.map((fileIndex, index) => [fileIndex, index]));\n  const rows = included.map(row => ({ ...row, fileIndex: fileNumbers.get(row.fileIndex) }));\n  const counts = { files: files.length, runs: 0, attention: 0, other: 0, unreadable: 0 };\n  for (const row of rows) {\n    counts[row.category]++;\n    if (row.summary) counts.runs++;\n  }\n  return { counts, rows };\n}\n\nfunction displayName(name, index) {\n  const leaf = typeof name === 'string' ? name.split(/[\\\\/]/).at(-1) : '';\n  const safe = leaf.replace(/^[a-z]:/i, '').replace(/[\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/gu, '\\ufffd');\n  return !safe || safe === '.' || safe === '..' ? 'Capture ' + (index + 1) : safe;\n}\n\n// Accept normalized traces from the capture readers. Retain only the same bounded\n// evidence summary used by the single-run review, including its redacted display labels.\nfunction createRunCollection() {\n  const counts = { files: 0, runs: 0, attention: 0, other: 0, unreadable: 0 };\n  const failures = [], attention = [], unreadable = [], other = [];\n\n  function add(item) {\n    if (counts.files >= MAX_COLLECTION_FILES) throw new RangeError(limitMessage);\n    const fileIndex = counts.files++;\n    const name = displayName(item?.name, fileIndex);\n    const trace = item?.trace;\n    const groups = trace?.groups;\n    const usable = !item?.error && formats.has(trace?.format) && Array.isArray(groups) && groups.length > 0;\n    const overLimit = usable && groups.length > MAX_COLLECTION_GROUPS - counts.runs;\n    let fileNotice = !usable || overLimit;\n    if (usable && !overLimit) {\n      const diagnostics = Array.isArray(trace.diagnostics) ? trace.diagnostics : [];\n      // Current readers attach parser diagnostics to the capture. A file-level error\n      // cannot identify a particular group when there is more than one.\n      const scoped = groups.length === 1 ? diagnostics : [];\n      if (groups.length > 1 && diagnostics.some(note => note?.severity === 'error' || note?.code === 'history_truncated')) {\n        fileNotice = true;\n      }\n      for (const group of groups) {\n        if (typeof group?.id !== 'string' || typeof group.label !== 'string' || !Array.isArray(group.steps)) {\n          fileNotice = true;\n          continue;\n        }\n        let summary;\n        try {\n          summary = summarizeRun(trace.format, group, scoped);\n        } catch {\n          fileNotice = true;\n          continue;\n        }\n        const category = ordinaryOutcomes.has(summary.outcome) && summary.counts.pending === 0 ? 'other' : 'attention';\n        const row = { fileIndex, name, groupId: group.id, groupLabel: group.label, category, summary };\n        if (category === 'other') other.push(row);\n        else if (summary.counts.failed > 0 || summary.outcome === 'snapshotError') failures.push(row);\n        else attention.push(row);\n        counts.runs++;\n        counts[category]++;\n      }\n    }\n    if (fileNotice) {\n      const row = { fileIndex, name, groupId: null, groupLabel: 'Capture could not be reviewed',\n        category: 'unreadable', summary: null };\n      if (overLimit) {\n        row.groupLabel = 'Collection group limit reached; review this file separately.';\n        row.reason = 'group-limit';\n      }\n      unreadable.push(row);\n      counts.unreadable++;\n    }\n  }\n\n  function finish() {\n    return { counts: { ...counts }, rows: failures.concat(attention, unreadable, other) };\n  }\n\n  return { add, finish };\n}\n\nfunction collectRuns(items) {\n  if (items.length > MAX_COLLECTION_FILES) throw new RangeError(limitMessage);\n  const collection = createRunCollection();\n  for (const item of items) collection.add(item);\n  return collection.finish();\n}\n\nreturn { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, classifyRun, selectReportRows, createRunCollection, collectRuns };\n})();\n// src/run-timeline.mjs\nconst __inboxModule9 = (() => {\nconst { summarizeRun } = __inboxModule7;\n\nconst TIMELINE_PAGE_SIZE = 40;\n\nfunction compactStep(step, index) {\n  // Capture readers generate the display label and state. Raw payloads, IDs and\n  // unselected details stay out of the worker response and CLI output.\n  const result = { number: index + 1, label: step.label, state: step.state };\n  const line = step.endLine ?? step.line;\n  if (Number.isSafeInteger(line) && line > 0) result.line = line;\n  if (Number.isSafeInteger(step.details?.exitCode)) result.exitCode = step.details.exitCode;\n  return result;\n}\n\nfunction pager(steps, firstFailureNumber) {\n  const totalSteps = steps.length;\n  const pageCount = Math.max(1, Math.ceil(totalSteps / TIMELINE_PAGE_SIZE));\n  const defaultPage = Math.ceil((firstFailureNumber ?? 1) / TIMELINE_PAGE_SIZE);\n  return (page = defaultPage) => {\n    if (!Number.isSafeInteger(page) || page \u003c 1 || page > pageCount) {\n      throw new RangeError('Choose a page between 1 and ' + pageCount + '.');\n    }\n    const start = (page - 1) * TIMELINE_PAGE_SIZE;\n    return { page, pageCount, totalSteps, firstFailureNumber,\n      steps: steps.slice(start, start + TIMELINE_PAGE_SIZE) };\n  };\n}\n\n// The pager retains only display records from the selected normalized group.\nfunction createRunTimeline(trace, groupId) {\n  if (trace?.format === 't3-snapshot') throw new Error('Step timeline unavailable for a T3 Code thread snapshot.');\n  const group = typeof groupId === 'string' && groupId.length > 0 && Array.isArray(trace?.groups)\n    ? trace.groups.find(candidate => candidate?.id === groupId) : undefined;\n  if (!Array.isArray(group?.steps)) throw new Error('The selected run group is unavailable.');\n  const { firstFailure } = summarizeRun(trace.format, group);\n  const firstFailureNumber = firstFailure\n    ? group.steps.findIndex(step => step.id === firstFailure.id) + 1 : null;\n  return pager(group.steps.map(compactStep), firstFailureNumber);\n}\n\nfunction readRunTimeline(trace, groupId, page) {\n  return createRunTimeline(trace, groupId)(page);\n}\n\nreturn { TIMELINE_PAGE_SIZE, createRunTimeline, readRunTimeline };\n})();\n// public/collection-catalog.mjs\nconst __inboxModule10 = (() => {\nconst T3_SAMPLE = 't3-thread-snapshot.json';\n\n// Public sample names also appear in the user's inbox and exported handoff.\nconst COLLECTION_SAMPLE_FILES = Object.freeze({\n  'codex-baseline.jsonl': 'fixtures/codex-baseline.jsonl',\n  'acp-candidate.jsonl': 'fixtures/acp-candidate.jsonl',\n  'codex-history-candidate.jsonl': 'fixtures/history-candidate.jsonl',\n  [T3_SAMPLE]: 'fixtures/t3-thread-snapshot.json',\n});\n\nconst COLLECTION_SAMPLES = Object.freeze(\n  Object.keys(COLLECTION_SAMPLE_FILES).filter(name => name !== T3_SAMPLE),\n);\n\nreturn { T3_SAMPLE, COLLECTION_SAMPLE_FILES, COLLECTION_SAMPLES };\n})();\n// public/collection-resources.mjs\nconst __inboxModule11 = (() => {\nconst samples = {\"codex-baseline.jsonl\":\"{\\\"type\\\":\\\"thread.started\\\",\\\"thread_id\\\":\\\"example-baseline\\\"}\\n{\\\"type\\\":\\\"turn.started\\\"}\\n{\\\"type\\\":\\\"item.completed\\\",\\\"item\\\":{\\\"id\\\":\\\"item_0\\\",\\\"type\\\":\\\"reasoning\\\",\\\"text\\\":\\\"Check the example project.\\\"}}\\n{\\\"type\\\":\\\"item.started\\\",\\\"item\\\":{\\\"id\\\":\\\"item_1\\\",\\\"type\\\":\\\"command_execution\\\",\\\"command\\\":\\\"npm test\\\",\\\"aggregated_output\\\":\\\"\\\",\\\"exit_code\\\":null,\\\"status\\\":\\\"in_progress\\\"}}\\n{\\\"type\\\":\\\"item.completed\\\",\\\"item\\\":{\\\"id\\\":\\\"item_1\\\",\\\"type\\\":\\\"command_execution\\\",\\\"command\\\":\\\"npm test\\\",\\\"aggregated_output\\\":\\\"Example checks passed.\\\",\\\"exit_code\\\":0,\\\"status\\\":\\\"completed\\\"}}\\n{\\\"type\\\":\\\"item.completed\\\",\\\"item\\\":{\\\"id\\\":\\\"item_2\\\",\\\"type\\\":\\\"agent_message\\\",\\\"text\\\":\\\"The example checks passed.\\\"}}\\n{\\\"type\\\":\\\"turn.completed\\\",\\\"usage\\\":{\\\"input_tokens\\\":120,\\\"cached_input_tokens\\\":32,\\\"cache_write_input_tokens\\\":0,\\\"output_tokens\\\":24,\\\"reasoning_output_tokens\\\":8}}\\n\",\"acp-candidate.jsonl\":\"{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"client\\\",\\\"timestampMs\\\":1000,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":31,\\\"method\\\":\\\"session/new\\\",\\\"params\\\":{\\\"cwd\\\":\\\"/demo\\\"}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1035,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":31,\\\"result\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\"}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"client\\\",\\\"timestampMs\\\":1070,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":32,\\\"method\\\":\\\"session/prompt\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"prompt\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"Review the example changelog.\\\"}]}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1310,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":32,\\\"result\\\":{\\\"messageId\\\":\\\"other-id\\\"}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1311,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"method\\\":\\\"session/update\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"update\\\":{\\\"sessionUpdate\\\":\\\"state_update\\\",\\\"state\\\":\\\"running\\\"}}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1320,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"method\\\":\\\"session/update\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"update\\\":{\\\"sessionUpdate\\\":\\\"tool_call\\\",\\\"status\\\":\\\"in_progress\\\",\\\"toolCallId\\\":\\\"another-tool\\\"}}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1390,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"method\\\":\\\"session/update\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"update\\\":{\\\"sessionUpdate\\\":\\\"tool_call_update\\\",\\\"status\\\":\\\"failed\\\",\\\"toolCallId\\\":\\\"another-tool\\\"}}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1400,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"method\\\":\\\"session/update\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"update\\\":{\\\"sessionUpdate\\\":\\\"agent_message\\\",\\\"messageId\\\":\\\"other-answer\\\",\\\"content\\\":[{\\\"type\\\":\\\"text\\\",\\\"text\\\":\\\"Example fallback.\\\"}]}}}}\\n{\\\"connection\\\":\\\"three\\\",\\\"event\\\":\\\"disconnect\\\",\\\"timestampMs\\\":1500}\\n{\\\"connection\\\":\\\"four\\\",\\\"from\\\":\\\"client\\\",\\\"timestampMs\\\":1900,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":5,\\\"method\\\":\\\"session/resume\\\",\\\"params\\\":{\\\"sessionId\\\":\\\"demo-candidate\\\",\\\"replayFrom\\\":{\\\"type\\\":\\\"start\\\"}}}}\\n{\\\"connection\\\":\\\"four\\\",\\\"from\\\":\\\"agent\\\",\\\"timestampMs\\\":1940,\\\"message\\\":{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":5,\\\"result\\\":{}}}\\n\",\"codex-history-candidate.jsonl\":\"{\\\"timestamp\\\":\\\"2026-01-01T12:00:00.000Z\\\",\\\"type\\\":\\\"session_meta\\\",\\\"payload\\\":{\\\"id\\\":\\\"00000000-0000-4000-8000-000000000002\\\",\\\"timestamp\\\":\\\"2026-01-01T12:00:00.000Z\\\",\\\"cwd\\\":\\\"/synthetic/project\\\",\\\"originator\\\":\\\"codex_cli_rs\\\",\\\"cli_version\\\":\\\"0.100.0\\\",\\\"source\\\":\\\"cli\\\",\\\"model_provider\\\":null,\\\"git\\\":{\\\"commit_hash\\\":\\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"}}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:01.000Z\\\",\\\"type\\\":\\\"event_msg\\\",\\\"payload\\\":{\\\"type\\\":\\\"task_started\\\",\\\"turn_id\\\":\\\"demo-turn\\\",\\\"model_context_window\\\":null}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:02.000Z\\\",\\\"type\\\":\\\"event_msg\\\",\\\"payload\\\":{\\\"type\\\":\\\"user_message\\\",\\\"message\\\":\\\"Check the sample.\\\",\\\"local_images\\\":[],\\\"text_elements\\\":[]}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:03.000Z\\\",\\\"type\\\":\\\"response_item\\\",\\\"payload\\\":{\\\"type\\\":\\\"function_call\\\",\\\"name\\\":\\\"exec_command\\\",\\\"arguments\\\":\\\"{\\\\\\\"cmd\\\\\\\":\\\\\\\"demo-check\\\\\\\"}\\\",\\\"call_id\\\":\\\"demo-call\\\"}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:04.000Z\\\",\\\"type\\\":\\\"response_item\\\",\\\"payload\\\":{\\\"type\\\":\\\"function_call_output\\\",\\\"call_id\\\":\\\"demo-call\\\",\\\"output\\\":\\\"Chunk ID: 123abc\\\\nWall time: 1.0000 seconds\\\\nProcess exited with code 2\\\\nOriginal token count: 1\\\\nOutput:\\\\nSample.\\\"}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:05.000Z\\\",\\\"type\\\":\\\"event_msg\\\",\\\"payload\\\":{\\\"type\\\":\\\"agent_message\\\",\\\"message\\\":\\\"Check finished.\\\"}}\\n{\\\"timestamp\\\":\\\"2026-01-01T12:00:06.000Z\\\",\\\"type\\\":\\\"event_msg\\\",\\\"payload\\\":{\\\"type\\\":\\\"task_complete\\\",\\\"turn_id\\\":\\\"demo-turn\\\",\\\"last_agent_message\\\":\\\"Check finished.\\\"}}\\n\",\"t3-thread-snapshot.json\":\"{\\n  \\\"thread\\\": {\\n    \\\"threadId\\\": \\\"example-thread\\\",\\n    \\\"projectId\\\": \\\"example-project\\\",\\n    \\\"title\\\": \\\"Synthetic review example\\\",\\n    \\\"createdBy\\\": \\\"user\\\",\\n    \\\"creationSource\\\": \\\"web\\\",\\n    \\\"status\\\": \\\"waiting\\\",\\n    \\\"latestRunId\\\": \\\"example-run\\\",\\n    \\\"activeRunId\\\": \\\"example-run\\\",\\n    \\\"providerInstanceId\\\": \\\"codex\\\",\\n    \\\"model\\\": \\\"example-model\\\",\\n    \\\"runtimeMode\\\": \\\"approval-required\\\",\\n    \\\"interactionMode\\\": \\\"default\\\",\\n    \\\"linkedPullRequest\\\": null,\\n    \\\"titleRegeneration\\\": null,\\n    \\\"branch\\\": null,\\n    \\\"worktreePath\\\": null,\\n    \\\"parentThreadId\\\": null,\\n    \\\"relationshipToParent\\\": null,\\n    \\\"runCount\\\": 1,\\n    \\\"itemCount\\\": 4,\\n    \\\"pendingRequestCount\\\": 1,\\n    \\\"archived\\\": false,\\n    \\\"settled\\\": false,\\n    \\\"settledAt\\\": null,\\n    \\\"snoozed\\\": false,\\n    \\\"snoozedUntil\\\": null,\\n    \\\"createdAt\\\": \\\"2026-12-01T10:30:00.000Z\\\",\\n    \\\"updatedAt\\\": \\\"2026-12-01T10:31:00.000Z\\\"\\n  },\\n  \\\"messages\\\": [],\\n  \\\"error\\\": null\\n}\\n\"};\nasync function readCollectionSample(name) {\n  if (!Object.hasOwn(samples, name)) throw new Error(\"Unknown sample.\");\n  const blob = new Blob([samples[name]]);\n  return { stream: blob.stream(), size: blob.size };\n}\nreturn { readCollectionSample };\n})();\n// public/collection-worker.mjs\nconst __inboxModule12 = (() => {\nconst { readTraceStream } = __inboxModule6;\nconst { createRunCollection, MAX_COLLECTION_FILES } = __inboxModule8;\nconst { createRunTimeline } = __inboxModule9;\nconst { COLLECTION_SAMPLES, T3_SAMPLE } = __inboxModule10;\nconst { readCollectionSample } = __inboxModule11;\n\nlet readPage;\n\nasync function readOne(input, demo) {\n  if (!demo) return readTraceStream(input.stream(), { size: input.size });\n  const { stream, size } = await readCollectionSample(input);\n  return readTraceStream(stream, { size });\n}\n\nself.onmessage = async ({ data }) => {\n  try {\n    if (data.type === 'inspect' || data.type === 'page') {\n      if (data.type === 'inspect') {\n        const input = data.demo ? COLLECTION_SAMPLES[data.fileIndex] : data.file;\n        if (!input) throw new Error('Capture unavailable');\n        readPage = createRunTimeline(await readOne(input, data.demo), data.groupId);\n      }\n      self.postMessage({ type: 'timeline', view: readPage(data.page) });\n      return;\n    }\n    const inputs = data.demo === 't3-snapshot' ? [T3_SAMPLE] : data.demo ? COLLECTION_SAMPLES : data.files;\n    if (!Array.isArray(inputs) || !inputs.length || inputs.length > MAX_COLLECTION_FILES) throw new Error('Invalid collection');\n    const collection = createRunCollection();\n    for (let index = 0; index \u003c inputs.length; index++) {\n      const input = inputs[index];\n      const name = data.demo ? input : input.name;\n      self.postMessage({ type: 'progress', index, total: inputs.length });\n      let trace;\n      try {\n        trace = await readOne(input, data.demo);\n      } catch {\n        collection.add({ name, error: true });\n        continue;\n      }\n      collection.add({ name, trace });\n    }\n    self.postMessage({ type: 'loaded', report: collection.finish() });\n  } catch {\n    self.postMessage({ type: 'failed' });\n  }\n};\n\nreturn {  };\n})();\n})();";
+let workerUrl;
+function createCollectionWorker() {
+  workerUrl ??= URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+  return new Worker(workerUrl);
+}
+return { createCollectionWorker };
+})();
+// public/collection.mjs
+const __inboxModule5 = (() => {
+const { classifyRun, selectReportRows, MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } = __inboxModule1;
+const { formatHandoff, snapshotFacts } = __inboxModule0;
+const { renderInboxReport } = __inboxModule3;
+const { collectionTranslator } = __inboxModule2;
+const { createCollectionWorker } = __inboxModule4;
+
+const element = id => document.getElementById(id);
+const pageSize = 40;
+let worker = null;
+let report = null;
+let displayedRows = [];
+let page = 0;
+let sourceFiles = null;
+let detailWorker = null;
+let detailPage = null;
+let jumpToFailure = false;
+const selected = new Set();
+let status = ['localReading', false];
+let timelineStatus = null;
+let timelineRow = null;
+let language;
+let translator;
+
+const states = new Map([
+  ['failed', 'failed'], ['waiting', 'waiting'], ['recorded-active', 'recordedActive'],
+  ['finished', 'finished'], ['stopped', 'stopped'], ['unclear', 'unclear'], ['unreadable', 'unreadable'],
+]);
+const stateOrder = new Map([...states.keys()].map((state, index) => [state, index]));
+const stepStates = { ok: 'stepOk', error: 'stepError', pending: 'stepPending', event: 'stepEvent', observed: 'stepEvent' };
+const text = (key, ...args) => translator.text(key, ...args);
+
+function node(tag, value, className) {
+  const item = document.createElement(tag);
+  if (value != null) item.textContent = value;
+  if (className) item.className = className;
+  return item;
+}
+
+function setStatus(key, error = false, ...args) {
+  status = [key, error, ...args];
+  element('status').textContent = text(key, ...args);
+  element('status').classList.toggle('status-error', error);
+}
+
+function showReviewStatus() {
+  const skipped = report.rows.some(row => row.reason === 'group-limit');
+  return text('reviewed', reviewTotals(), skipped ? text('groupLimit', MAX_COLLECTION_GROUPS) : '');
+}
+
+function reviewTotals() {
+  const { files, runs, unreadable } = report.counts;
+  const parts = [files + ' ' + text('filesUnits', files), runs + ' ' + text('runsUnits', runs)];
+  if (unreadable) parts.push(unreadable + ' ' + text('unreadableUnits'));
+  return parts.join(' · ');
+}
+
+function endImport() {
+  worker?.terminate();
+  worker = null;
+  element('cancel').hidden = true;
+}
+
+function importFiles(inputs, demo = false) {
+  if (!demo && !inputs?.length) return;
+  if (!demo && inputs.length > MAX_COLLECTION_FILES) {
+    endImport();
+    setStatus('tooMany', true, MAX_COLLECTION_FILES);
+    return;
+  }
+  endImport();
+  const selectedFiles = demo ? null : Array.from(inputs);
+  let current;
+  const failed = () => {
+    if (worker !== current) return;
+    endImport();
+    setStatus('importError', true);
+  };
+  try {
+    current = createCollectionWorker();
+    worker = current;
+    element('cancel').hidden = false;
+    setStatus(demo ? 'loadingDemo' : 'loadingFiles');
+    current.onerror = failed;
+    current.onmessageerror = failed;
+    current.onmessage = ({ data }) => {
+      if (worker !== current) return;
+      if (data.type === 'progress') {
+        setStatus('readingFile', false, data.index + 1, data.total);
+      } else if (data.type === 'loaded') {
+        endImport();
+        closeTimeline();
+        sourceFiles = selectedFiles;
+        report = data.report;
+        displayedRows = report.rows.map((row, index) => ({ row, index, state: classifyRun(row.summary) }))
+          .sort((a, b) => stateOrder.get(a.state) - stateOrder.get(b.state));
+        selected.clear();
+        element('search').value = '';
+        element('filter').value = 'all';
+        page = 0;
+        element('results').hidden = false;
+        renderOverview();
+        renderRows();
+        status = ['reviewed', false];
+        element('status').textContent = showReviewStatus();
+        element('status').classList.remove('status-error');
+      } else if (data.type === 'failed') failed();
+    };
+    current.postMessage(demo ? { demo } : { files: selectedFiles });
+  } catch {
+    if (current) failed();
+    else setStatus('readerError', true);
+  }
+}
+
+function stopTimeline() {
+  detailWorker?.terminate();
+  detailWorker = null;
+  detailPage = null;
+}
+
+function closeTimeline() {
+  stopTimeline();
+  timelineRow = null;
+  if (element('timeline').open) element('timeline').close();
+}
+
+function renderTimeline(view) {
+  detailPage = view;
+  timelineStatus = null;
+  const list = element('timeline-steps');
+  const rows = view.steps.map(step => {
+    const row = node('li');
+    row.value = step.number;
+    row.dataset.step = step.number;
+    const title = node('strong', translator.step(step.label), 'step-label');
+    const fields = node('span', null, 'step-fields');
+    const stateKey = stepStates[step.state];
+    fields.append(node('span', stateKey ? text(stateKey) : step.state, 'step-state'));
+    if (step.line != null) fields.append(node('span', text('stepLine', step.line), 'step-line'));
+    if (step.exitCode != null) fields.append(node('span', text('stepExit', step.exitCode), 'step-exit'));
+    if (step.number === view.firstFailureNumber) {
+      row.classList.add('first-failure');
+      fields.prepend(node('span', text('firstFailure'), 'failure-mark'));
+    }
+    row.append(title, fields);
+    return row;
+  });
+  list.replaceChildren(...rows);
+  list.hidden = !rows.length;
+  list.scrollTop = 0;
+  element('timeline-status').textContent = rows.length
+    ? text('stepPage', view.steps[0].number, view.steps.at(-1).number, view.totalSteps, view.page, view.pageCount)
+    : text('noSteps');
+  element('timeline-prev').disabled = view.page <= 1;
+  element('timeline-next').disabled = view.page >= view.pageCount;
+  element('timeline-failure').hidden = view.firstFailureNumber == null;
+  if (jumpToFailure) list.querySelector('.first-failure')?.scrollIntoView({ block: 'nearest' });
+  jumpToFailure = false;
+}
+
+function openTimeline(row) {
+  stopTimeline();
+  timelineRow = row;
+  const dialog = element('timeline');
+  element('timeline-title').textContent = row.name;
+  element('timeline-group').textContent = translator.group(row.groupLabel) + ' · ' + row.groupId;
+  timelineStatus = 'readingSteps';
+  element('timeline-status').textContent = text(timelineStatus);
+  element('timeline-steps').replaceChildren();
+  element('timeline-steps').hidden = true;
+  element('timeline-prev').disabled = true;
+  element('timeline-next').disabled = true;
+  element('timeline-failure').hidden = true;
+  dialog.showModal();
+  let current;
+  const failed = () => {
+    if (current && detailWorker !== current) return;
+    stopTimeline();
+    timelineStatus = 'timelineError';
+    element('timeline-status').textContent = text(timelineStatus);
+    element('timeline-steps').replaceChildren();
+    element('timeline-steps').hidden = true;
+    element('timeline-prev').disabled = true;
+    element('timeline-next').disabled = true;
+    element('timeline-failure').hidden = true;
+  };
+  try {
+    current = createCollectionWorker();
+    detailWorker = current;
+    jumpToFailure = true;
+    current.onerror = failed;
+    current.onmessageerror = failed;
+    current.onmessage = ({ data }) => {
+      if (detailWorker !== current || !dialog.open) return;
+      if (data.type === 'timeline') renderTimeline(data.view);
+      else failed();
+    };
+    current.postMessage({
+      type: 'inspect', demo: sourceFiles === null, file: sourceFiles?.[row.fileIndex],
+      fileIndex: row.fileIndex, groupId: row.groupId,
+    });
+  } catch {
+    failed();
+  }
+}
+
+function navigateTimeline(offset) {
+  if (!detailWorker || !detailPage) return;
+  const next = offset === 0 ? undefined : detailPage.page + offset;
+  if (next < 1 || next > detailPage.pageCount) return;
+  jumpToFailure = offset === 0;
+  detailPage = null;
+  detailWorker.postMessage({ type: 'page', page: next });
+}
+
+element('timeline-close').addEventListener('click', closeTimeline);
+element('timeline').addEventListener('close', () => {
+  if (!element('timeline').open) closeTimeline();
+});
+element('timeline-prev').addEventListener('click', () => navigateTimeline(-1));
+element('timeline-next').addEventListener('click', () => navigateTimeline(1));
+element('timeline-failure').addEventListener('click', () => navigateTimeline(0));
+
+function addEvidence(list, title, step, className) {
+  const detail = node('dd', step ? translator.step(step.label) : text('noEvidence'), className);
+  if (step?.line != null) detail.append(node('span', text('stepLine', step.line), 'review-location'));
+  if (step?.exitCode != null) detail.append(node('span', text('stepExit', step.exitCode), 'review-location'));
+  list.append(node('dt', title), detail);
+}
+
+function saveFile(content, filename, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = node('a');
+  anchor.download = filename;
+  anchor.href = url;
+  document.body.append(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
+function download(markdown, row, index) {
+  // Stable numeric suffix distinguishes groups from the same file.
+  const stem = row.name.replace(/\.(?:json|jsonl|ndjson)$/i, '').replace(/[^a-z0-9_-]+/gi, '-').slice(0, 60) || 'capture';
+  saveFile(markdown, stem + '-handoff-' + (index + 1) + '.md', 'text/markdown;charset=utf-8');
+  setStatus('handoffSaved');
+}
+
+element('export-report').addEventListener('click', () => {
+  if (!report) return;
+  saveFile(renderInboxReport(report, { language }), 'run-collection.html', 'text/html;charset=utf-8');
+  setStatus('reportSaved');
+});
+element('export-selected').addEventListener('click', () => {
+  if (!report || !selected.size) return;
+  saveFile(renderInboxReport(selectReportRows(report, selected), { language }), 'selected-runs.html', 'text/html;charset=utf-8');
+  setStatus('selectedSaved');
+});
+
+function updateSelection() {
+  element('selected-count').textContent = text('selectedCount', selected.size);
+  element('export-selected').disabled = !selected.size;
+}
+
+function selectControl(index) {
+  const input = node('input', null, 'share-run');
+  input.type = 'checkbox';
+  input.checked = selected.has(index);
+  input.addEventListener('change', () => {
+    if (input.checked) selected.add(index);
+    else selected.delete(index);
+    updateSelection();
+  });
+  const label = node('label', null, 'share-control');
+  label.append(input, node('span', text('chooseRun')));
+  return label;
+}
+
+function rowView({ row, index, state }, open) {
+  const item = node('details', null, 'run');
+  item.dataset.index = index;
+  item.dataset.state = state;
+  item.open = open;
+  const heading = node('summary');
+  const name = node('span', row.name, 'run-name');
+  name.append(node('small', translator.group(row.groupLabel)));
+  const outcome = node('span', text(row.reason === 'group-limit' ? 'skipped' : states.get(state)), 'review-outcome');
+  if (row.summary) outcome.title = translator.outcome(row.summary);
+  heading.append(name, outcome);
+  item.append(heading);
+  function fill() {
+    if (!item.open || item.querySelector('.run-body')) return;
+    const body = node('div', null, 'run-body');
+    if (!row.summary) {
+      const advice = text(row.reason === 'group-limit' ? 'limitAdvice' : 'unreadableAdvice');
+      body.append(node('p', translator.group(row.groupLabel), 'unavailable'), node('p', advice));
+    } else {
+      body.append(node('p', translator.outcome(row.summary), 'record-outcome'));
+      const detail = node('dl', null, 'review-evidence');
+      const facts = snapshotFacts(row.summary);
+      if (row.summary.format === 't3-snapshot') {
+        detail.classList.add('snapshot-facts');
+        for (const [label, value] of translator.snapshotFacts(facts)) detail.append(node('dt', label), node('dd', value));
+        body.append(detail);
+      } else {
+        addEvidence(detail, text('firstObservedFailure'), row.summary.firstFailure, 'first-failure');
+        addEvidence(detail, text('lastSuccess'), row.summary.lastSuccess, 'last-success');
+        if (row.groupId != null && String(row.groupId) !== row.groupLabel) {
+          detail.prepend(node('dt', text('groupId')), node('dd', String(row.groupId)));
+        }
+        const inspect = node('button', text('inspect'), 'button button-quiet inspect-steps');
+        inspect.type = 'button';
+        inspect.setAttribute('aria-haspopup', 'dialog');
+        inspect.setAttribute('aria-controls', 'timeline');
+        inspect.addEventListener('click', () => openTimeline(row));
+        body.append(detail, inspect);
+      }
+      const markdown = translator.handoff(row.summary, () => formatHandoff(row.summary), facts);
+      const handoff = node('pre', markdown, 'handoff');
+      const button = node('button', text('downloadHandoff'), 'button button-quiet download-handoff');
+      button.type = 'button';
+      button.addEventListener('click', () => download(markdown, row, index));
+      body.append(handoff, button);
+    }
+    body.append(selectControl(index));
+    item.append(body);
+  }
+  item.addEventListener('toggle', fill);
+  fill();
+  return item;
+}
+
+function renderOverview() {
+  const { files, runs, unreadable } = report.counts;
+  element('count-files').textContent = files;
+  element('count-runs').textContent = runs;
+  element('count-unreadable').textContent = unreadable;
+  element('unit-files').textContent = text('filesUnits', files);
+  element('unit-runs').textContent = text('runsUnits', runs);
+  const counts = new Map();
+  for (const { state } of displayedRows) {
+    counts.set(state, (counts.get(state) ?? 0) + 1);
+  }
+  for (const button of document.querySelectorAll('.inbox-state')) {
+    button.querySelector('strong').textContent = counts.get(button.dataset.filter) ?? 0;
+  }
+  updateSelection();
+}
+
+function renderRows(keepOpen = false) {
+  if (!report) return;
+  const query = element('search').value.trim().toLowerCase();
+  const filter = element('filter').value;
+  const matches = [];
+  const open = new Set(keepOpen ? [...element('rows').querySelectorAll('details[open]')].map(row => Number(row.dataset.index)) : []);
+  for (const display of displayedRows) {
+    const { row, state } = display;
+    if (filter !== 'all' && filter !== state) continue;
+    if (query && ![row.name, row.groupLabel, translator.group(row.groupLabel), row.groupId]
+      .some(value => value != null && String(value).toLowerCase().includes(query))) continue;
+    matches.push(display);
+  }
+  page = Math.max(0, Math.min(page, Math.ceil(matches.length / pageSize) - 1));
+  const start = page * pageSize;
+  const end = Math.min(matches.length, start + pageSize);
+  const items = matches.slice(start, end).map(display => rowView(display, open.has(display.index)));
+  if (!items.length) items.push(node('p', text('noMatches'), 'empty-message'));
+  element('rows').replaceChildren(...items);
+  element('range').textContent = text('range', start + 1, end, matches.length);
+  element('pages').hidden = matches.length <= pageSize;
+  element('prev').disabled = page === 0;
+  element('next').disabled = end === matches.length;
+  for (const button of document.querySelectorAll('.inbox-state')) {
+    button.setAttribute('aria-pressed', String(filter === button.dataset.filter));
+  }
+}
+
+element('files').addEventListener('change', event => {
+  importFiles(event.target.files);
+  event.target.value = '';
+});
+for (const type of ['dragover', 'dragleave', 'drop']) {
+  element('drop').addEventListener(type, event => {
+    event.preventDefault();
+    element('drop').classList.toggle('is-dragged', type === 'dragover');
+    if (type === 'drop') importFiles(event.dataTransfer?.files);
+  });
+}
+element('sample').addEventListener('click', () => importFiles(null, true));
+element('t3-sample').addEventListener('click', () => importFiles(null, 't3-snapshot'));
+element('cancel').addEventListener('click', () => {
+  endImport();
+  setStatus(report ? 'cancelExisting' : 'cancelNew');
+});
+element('search').addEventListener('input', () => { page = 0; renderRows(); });
+element('filter').addEventListener('change', () => { page = 0; renderRows(); });
+element('prev').addEventListener('click', () => { page--; renderRows(); });
+element('next').addEventListener('click', () => { page++; renderRows(); });
+for (const button of document.querySelectorAll('.inbox-state')) {
+  button.addEventListener('click', () => {
+    const filter = element('filter');
+    filter.value = filter.value === button.dataset.filter ? 'all' : button.dataset.filter;
+    page = 0;
+    renderRows();
+  });
+}
+
+function applyLanguage(value) {
+  language = value === 'zh-CN' ? 'zh-CN' : 'en';
+  translator = collectionTranslator(language);
+  document.documentElement.lang = language;
+  document.title = text('title') + ' · Agent Trace Workbench';
+  element('language').value = language;
+  for (const item of document.querySelectorAll('[data-text]')) item.textContent = text(item.dataset.text);
+  for (const item of document.querySelectorAll('[data-label]')) item.setAttribute('aria-label', text(item.dataset.label));
+  for (const item of document.querySelectorAll('[data-placeholder]')) item.placeholder = text(item.dataset.placeholder);
+  if (status[0] === 'reviewed') element('status').textContent = showReviewStatus();
+  else setStatus(...status);
+  if (report) {
+    renderOverview();
+    renderRows(true);
+  }
+  if (timelineRow) {
+    element('timeline-group').textContent = translator.group(timelineRow.groupLabel) + ' · ' + timelineRow.groupId;
+    if (detailPage) renderTimeline(detailPage);
+    else if (timelineStatus) element('timeline-status').textContent = text(timelineStatus);
+  }
+}
+
+const languageKey = 'run-inbox-language';
+let startingLanguage = /^zh(?:-|$)/i.test(navigator.language) ? 'zh-CN' : 'en';
+try {
+  startingLanguage = localStorage.getItem(languageKey) ?? startingLanguage;
+} catch {
+  // Some browsers restrict storage for local files. The switch still works per tab.
+}
+applyLanguage(startingLanguage);
+element('language').addEventListener('change', event => {
+  applyLanguage(event.target.value);
+  try { localStorage.setItem(languageKey, language); } catch { /* Local files may restrict storage. */ }
+});
+
+return {  };
+})();
+})();</script>
+</body>
+</html>
