@@ -11,6 +11,15 @@
 .run[open]>summary::before{transform:rotate(90deg)}.run[open]>summary,.run summary:hover{background:var(--elevated)}
 .run-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.88rem;font-weight:600}
 .run-name small{display:block;color:var(--muted);font:11px/1.5 var(--mono);margin-top:3px}
+.run-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 .65rem;
+  margin-top: 3px;
+}
+.run-meta small { margin: 0; }
+.run-source { color: var(--mint); font: .7rem/1.5 var(--mono); }
 .run summary .review-outcome{max-width:40%;flex-shrink:0;text-align:center;line-height:1.4;overflow-wrap:anywhere}
 .run-body{padding:8px 16px 17px 38px;font-size:.84rem;overflow-wrap:anywhere}
 .run-body .review-evidence{margin:.7rem 0}.run-body .handoff{background:var(--muted-surface);color:var(--muted);padding:12px;border:1px solid var(--border);border-radius:5px;font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -84,6 +93,26 @@
 .record-outcome { margin: .4rem 0; color: var(--state-accent, var(--muted)); }
 .collection-report-action p { flex-basis: 100%; line-height: 1.45; }
 .collection-report-action .button:disabled { cursor: default; }
+#inbox-sources {
+  margin: 0 16px .6rem;
+  padding: .55rem .72rem;
+  border: 1px solid var(--border);
+  border-radius: .4rem;
+  background: var(--muted-surface);
+  font-size: .8rem;
+}
+#inbox-sources summary { cursor: pointer; }
+#inbox-sources p { margin: .55rem 0; color: var(--muted); }
+.inbox-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  align-items: center;
+  gap: .65rem;
+  padding: .35rem 0;
+}
+.inbox-source-name { display: grid; gap: .15rem; overflow-wrap: anywhere; }
+.inbox-source input { width: 100%; min-width: 0; min-height: 36px; }
+.drop-zone:has(input:disabled) { opacity: .6; cursor: default; }
 .share-control { display: inline-flex; align-items: center; gap: .43rem; margin: .3rem .65rem; color: var(--text); }
 .share-control input { width: 1rem; height: 1rem; accent-color: var(--mint); }
 @media (max-width: 680px) {
@@ -93,6 +122,7 @@
   .inbox-nav { gap: .35rem; }
   .inbox-nav .button { font-size: .72rem; padding-inline: .5rem; }
   .inbox-states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inbox-source { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .inbox-state { transition: none; }

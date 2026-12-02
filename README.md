@@ -31,9 +31,11 @@ Open the loopback URL printed by the server. Choose **Codex session** under **Tr
 
 Open the offline inbox, or choose **Review a collection of runs** on the local server's home page. Select up to 32 saved Codex, ACP, OpenTelemetry or T3 Code files. You can mix formats, and one capture can contain several runs. Filter by recorded failure, waiting, active at export, finished, stopped, unclear or unreadable. Only an explicit T3 Code snapshot can tell the inbox that the thread was active or waiting when it was exported. Search by filename or group and expand the row for evidence and a Markdown handoff.
 
+Add captures as they arrive. Each new batch joins the open inbox, up to 32 files total. Your filters, expanded entries, and report selections stay in place. Each real file has a source number. If two projects both use `run.jsonl`, give their files different labels in the inbox and search by label. The labels stay in the current tab and are excluded from exported handoffs. Clear the inbox to start a fresh collection. The first batch of your own files replaces the demo.
+
 Choose **Inspect steps** to open the selected run at its first recorded failure. Page through 40 steps at a time to see what happened before and after it. When the capture records a source line or exit code, the timeline includes it. Each step uses the reader's normalized activity label. Close the timeline to return to the same collection.
 
-![Simplified Chinese offline inbox with sample run evidence](docs/run-inbox-preview.png)
+![Simplified Chinese offline inbox with two separately imported files named build.jsonl, each identified by its source number and label](docs/run-inbox-preview.png)
 
 **Download collection report** saves the full collection as a standalone HTML file. To share only particular runs, expand each row, add it to the report and download the selection. Selections persist while you search and filter. A teammate can open the report offline and expand the evidence. Review the included filenames and group names before sharing.
 

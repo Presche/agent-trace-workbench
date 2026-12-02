@@ -221,6 +221,12 @@ async function changeSelect(evaluate, selector, value) {
     '); select.value = ' + JSON.stringify(value) + '; select.dispatchEvent(new Event("change", { bubbles: true })); })()');
 }
 
+async function setBrowserFiles(call, files, selector = '#files') {
+  const { root } = await call('DOM.getDocument');
+  const { nodeId } = await call('DOM.querySelector', { nodeId: root.nodeId, selector });
+  await call('DOM.setFileInputFiles', { nodeId, files });
+}
+
 async function checkBilingualTriage({ click, evaluate, waitForPage, selectFiles, scratch, downloads }) {
   const canary = 'private-bilingual-triage';
   await selectFiles(await createTriageCaptures(scratch, canary));
@@ -289,6 +295,7 @@ async function checkBilingualTriage({ click, evaluate, waitForPage, selectFiles,
   await changeSelect(evaluate, '#language', 'en');
   assert.equal(await evaluate('document.documentElement.lang'), 'en');
   assert.equal(await evaluate('document.querySelector("#filter").value'), 'recorded-active');
+  await click('#clear-inbox');
   await click('#sample');
   await waitForPage('document.querySelector("#count-runs").textContent === "3"', 'fresh sample collection');
   assert.equal(await evaluate('document.querySelector("#export-selected").disabled'), true);
@@ -322,6 +329,106 @@ async function checkT3ProjectList({ click, evaluate, waitForPage, selectFiles, s
   assert.equal(await evaluate('document.querySelector("#rows .inspect-steps") === null'), true);
   const display = await evaluate('document.body.innerText');
   assert.ok(!display.includes(canary) && !display.includes('example.invalid') && !display.includes(scratch));
+}
+
+async function checkAccumulatedImports({ browser, call, click, evaluate, waitForPage, selectFiles, scratch }) {
+  const downloads = join(scratch, 'append-downloads');
+  const directories = ['release', 'preview'].map(name => join(scratch, name));
+  await Promise.all([downloads, ...directories].map(path => mkdir(path)));
+  await browser.call('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+  const files = directories.map(path => join(path, 'build.jsonl'));
+  const canary = 'private-append-input';
+  const alias = 'Release review private alias';
+  await Promise.all(files.map(async (file, index) => {
+    const events = [
+      { type: 'thread.started', thread_id: canary + index },
+      { type: 'turn.started' },
+      ...Array.from({ length: index * 3 }, (_, step) => ({
+        type: 'item.completed', item: { id: 'step' + step, type: 'agent_message', text: canary },
+      })),
+      { type: 'item.completed', item: { id: 'build', type: 'command_execution', command: canary,
+        aggregated_output: canary, status: 'failed', exit_code: index === 0 ? 1 : 17 } },
+      { type: 'turn.completed' },
+    ];
+    await writeFile(file, events.map(event => JSON.stringify(event)).join('\n'));
+  }));
+
+  await changeSelect(evaluate, '#language', 'en');
+  await click('#clear-inbox');
+  await selectFiles([files[0]]);
+  await waitForPage('document.querySelector("#count-files").textContent === "1" && document.querySelector("#rows").innerText.includes("build.jsonl")',
+    'first real file in an empty inbox');
+  assert.equal(await evaluate('document.querySelector("#sample").getClientRects().length'), 0);
+  const first = '#rows .run[data-file-index="0"]', second = '#rows .run[data-file-index="1"]';
+  await changeSelect(evaluate, '#filter', 'failed');
+  await click(first + ' > summary');
+  await waitForPage('!!document.querySelector("#rows details[open] input.share-run")', 'first run sharing control');
+  await click(first + ' input.share-run');
+  await click('#inbox-sources > summary');
+  const editLabel = 'const field=document.querySelector("#source-label-0"); field.focus(); field.value=' +
+    JSON.stringify(alias) + ';field.dispatchEvent(new Event("change",{bubbles:true}));field.blur()';
+  await evaluate('(() => {' + editLabel + '})()');
+  const setSearch = value => evaluate('(() => { const search = document.querySelector("#search"); search.value = ' +
+    JSON.stringify(value) + '; search.dispatchEvent(new Event("input", { bubbles: true })); })()');
+  await setSearch('rElEaSe');
+  await waitForPage('document.querySelector("#rows").innerText.includes(' + JSON.stringify(alias) + ')', 'alias in the inbox and search');
+
+  // Feed a second real file through the drop handler. A temporary input supplies the native File object.
+  await evaluate('(() => { const input = document.createElement("input"); input.id = "test-drop-file"; ' +
+    'input.type = "file"; input.hidden = true; document.body.append(input); })()');
+  await setBrowserFiles(call, [files[1]], '#test-drop-file');
+  await evaluate('(() => { const source = document.querySelector("#test-drop-file"); const data = new DataTransfer(); ' +
+    'data.items.add(source.files[0]); document.querySelector("#drop").dispatchEvent(new DragEvent("drop", ' +
+    '{bubbles:true,cancelable:true,dataTransfer:data})); source.remove(); })()');
+  await waitForPage('document.querySelector("#count-files").textContent === "2" && document.querySelector("#count-runs").textContent === "2"',
+    'second batch added through drag and drop');
+  assert.equal(await evaluate('document.querySelector("#filter").value'), 'failed');
+  assert.equal(await evaluate('document.querySelector("#search").value'), 'rElEaSe');
+  assert.equal(await evaluate('document.querySelectorAll("#rows details").length'), 1);
+  assert.equal(await evaluate('document.querySelector("#rows details[open] input.share-run")?.checked'), true);
+  assert.equal(await evaluate('document.querySelector("#source-label-0").value'), alias);
+  assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth && innerWidth === 390'), true);
+  await setSearch('');
+  assert.equal(await evaluate('document.querySelectorAll("#rows details").length'), 2);
+
+  for (const [row, line, code] of [[first, 3, 1], [second, 6, 17]]) {
+    const selector = JSON.stringify(row);
+    if (!await evaluate('document.querySelector(' + selector + ').open')) await click(row + ' > summary');
+    await waitForPage('!!document.querySelector(' + JSON.stringify(row + ' .inspect-steps') + ')', 'same-name file details');
+    await click(row + ' .inspect-steps');
+    await waitForPage('!!document.querySelector("#timeline[open] .first-failure")', 'same-name file timeline');
+    assert.equal(await evaluate('document.querySelector("#timeline .first-failure .step-line").textContent'), 'Line ' + line);
+    assert.equal(await evaluate('document.querySelector("#timeline .first-failure .step-exit").textContent'), 'Exit code ' + code);
+    await click('#timeline-close');
+  }
+
+  // Cancel before the worker can return. The original filter, alias and checked row remain.
+  await setSearch('rElEaSe');
+  await evaluate('document.querySelector("#files").addEventListener("change", () => document.querySelector("#cancel").click(), { once: true })');
+  await selectFiles([files[1]]);
+  await waitForPage('document.querySelector("#status").textContent.includes("cancelled")', 'cancelled append');
+  assert.equal(await evaluate('document.querySelector("#count-files").textContent'), '2');
+  assert.equal(await evaluate('document.querySelector("#search").value'), 'rElEaSe');
+  assert.equal(await evaluate('document.querySelector("#rows details[open] input.share-run")?.checked'), true);
+  await click('#export-selected');
+  const report = await until(async () => {
+    const html = await readFile(join(downloads, 'selected-runs.html'), 'utf8').catch(() => '');
+    return html.includes('</html>') && html;
+  }, 'selected report after append and cancel');
+  assert.equal([...report.matchAll(/<details[\s>]/g)].length, 1);
+  assert.match(report, /build\.jsonl/);
+  assert.match(report, /exit code 1\b/);
+  assert.doesNotMatch(report, /exit code 17|private alias/i);
+  assert.ok(!report.includes(canary) && !report.includes(scratch));
+
+  await click('#clear-inbox');
+  assert.equal(await evaluate('document.querySelector("#results").hidden'), true);
+  assert.equal(await evaluate('document.querySelector("#rows").textContent'), '');
+  assert.equal(await evaluate('document.querySelector("#export-selected").disabled'), true);
+  assert.ok(await evaluate('document.querySelector("#sample").getClientRects().length > 0'));
+  await click('#sample');
+  await waitForPage('document.querySelector("#count-runs").textContent === "3"', 'demos available again after clearing');
+  assert.ok(!(await evaluate('document.querySelector("#rows").innerText')).includes(alias));
 }
 
 test('multi-file review filters, downloads handoffs and inspects the exact selected run', {
@@ -372,9 +479,7 @@ test('multi-file review filters, downloads handoffs and inspects the exact selec
   await click('#timeline-close');
   const samplePaths = new Set(serverRequests.map(request => request.path));
 
-  const { root } = await call('DOM.getDocument');
-  const { nodeId } = await call('DOM.querySelector', { nodeId: root.nodeId, selector: '#files' });
-  const selectFiles = files => call('DOM.setFileInputFiles', { nodeId, files });
+  const selectFiles = files => setBrowserFiles(call, files);
   await selectFiles([healthy, failed]);
   const rows = '[...document.querySelectorAll("#rows details")].filter(x => x.getClientRects().length)';
   await waitForPage(rows + '.length === 2 && document.querySelector("#rows").innerText.includes("failed.jsonl")', 'two selected files');
@@ -408,6 +513,7 @@ test('multi-file review filters, downloads handoffs and inspects the exact selec
   assert.ok(!exported.includes(canary) && !exported.includes(scratch) && !exported.includes('npm test'));
   await evaluate('search.value=""; search.dispatchEvent(new Event("input", {bubbles:true}))');
 
+  await click('#clear-inbox');
   await selectFiles(sameNameFiles);
   await waitForPage(rows + '.length === 3 && document.querySelector("#rows").innerText.includes("shared.jsonl")', 'three runs from two identically named files');
   await changeSelect(evaluate, '#filter', 'failed');
@@ -434,14 +540,15 @@ test('multi-file review filters, downloads handoffs and inspects the exact selec
   await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await waitForPage('!document.querySelector("#timeline").open', 'dismiss timeline');
 
-  // Cancel from the actual file input's change event, before this replacement worker returns.
+  // Cancel from the actual file input's change event, before this append worker returns.
   await evaluate('document.querySelector("#files").addEventListener("change", () => document.querySelector("#cancel").click(), { once: true })');
   await selectFiles([invalid]);
-  await waitForPage('document.querySelector("#status").textContent.includes("cancelled")', 'cancel replacement');
+  await waitForPage('document.querySelector("#status").textContent.includes("cancelled")', 'cancel append');
   await click('#rows details[open] .inspect-steps');
   await waitForPage(timelineHas(46), 'same selected file is still available after cancellation');
   await click('#timeline-close');
 
+  await click('#clear-inbox');
   await selectFiles([invalid]);
   await waitForPage('Number(document.querySelector("#count-unreadable").textContent) === 1 && document.querySelector("#rows").innerText.includes("invalid.jsonl")', 'unreadable capture');
   await evaluate(rows + '[0].querySelector("summary").click()');
@@ -461,6 +568,7 @@ test('multi-file review filters, downloads handoffs and inspects the exact selec
     assert.ok(!path.includes('?') && !path.includes(canary));
   }
   const beforeSnapshot = serverRequests.length;
+  await click('#clear-inbox');
   await checkSnapshot({ browser, call, click, evaluate, waitForPage, selectFiles, scratch, healthy, origin });
   assert.deepEqual(errors, []);
   for (const request of serverRequests.slice(beforeSnapshot)) {
@@ -526,9 +634,8 @@ test('the standalone file reviews embedded samples and imported files without ne
   const fixture = await readFile(new URL('../fixtures/codex-candidate.jsonl', import.meta.url), 'utf8');
   const canary = 'private-offline-inbox-command';
   await writeFile(input, fixture.replaceAll('npm test', canary));
-  const { root } = await call('DOM.getDocument');
-  const { nodeId } = await call('DOM.querySelector', { nodeId: root.nodeId, selector: '#files' });
-  await call('DOM.setFileInputFiles', { nodeId, files: [input] });
+  const selectFiles = files => setBrowserFiles(call, files);
+  await selectFiles([input]);
   await waitForPage('document.querySelector("#rows").innerText.includes("unpublished-run.jsonl")', 'local capture import');
   await click('#export-report');
   const report = await until(async () => {
@@ -537,13 +644,15 @@ test('the standalone file reviews embedded samples and imported files without ne
   }, 'offline HTML export');
   assert.match(report, /unpublished-run\.jsonl/);
   assert.ok(!report.includes(canary) && !report.includes(scratch));
+  await click('#clear-inbox');
   await checkBilingualTriage({
-    click, evaluate, waitForPage, scratch, downloads,
-    selectFiles: files => call('DOM.setFileInputFiles', { nodeId, files }),
+    click, evaluate, waitForPage, scratch, downloads, selectFiles,
   });
   await checkT3ProjectList({
-    click, evaluate, waitForPage, scratch,
-    selectFiles: files => call('DOM.setFileInputFiles', { nodeId, files }),
+    click, evaluate, waitForPage, scratch, selectFiles,
+  });
+  await checkAccumulatedImports({
+    browser, call, click, evaluate, waitForPage, scratch, selectFiles,
   });
   assert.deepEqual(monitor.errors, []);
   assert.ok(monitor.workers.length >= 4 && monitor.workers.every(url => url.startsWith('blob:')));

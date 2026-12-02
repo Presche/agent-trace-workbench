@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, classifyRun, collectRuns, createRunCollection,
+import { MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS, appendRunReports, classifyRun, collectRuns, createRunCollection,
   selectReportRows } from '../src/collection.mjs';
 import { summarizeRun } from '../src/review.mjs';
 import { normalizeTrace } from '../src/workbench.mjs';
@@ -46,6 +46,39 @@ test('a selected report counts only included evidence, including a single source
     counts: { files: 1, runs: 0, attention: 0, other: 0, unreadable: 1 },
     rows: [{ ...report.rows[2], fileIndex: 0 }],
   });
+});
+
+test('appended reports keep prior row indices and rebase only the new source-file indices', () => {
+  const previous = collectRuns([{ name: 'same.jsonl', trace: codex(['turn.completed', 'turn.failed']) },
+    { name: 'older-bad.json', error: true }]);
+  const input = createRunCollection({ previousCounts: previous.counts });
+  input.add({ name: 'same.jsonl', trace: codex([null]) });
+  input.add({ name: '', error: true });
+  const batch = input.finish();
+  const merged = appendRunReports(previous, batch);
+
+  assert.deepEqual(merged.counts, { files: 4, runs: 3, attention: 2, other: 1, unreadable: 2 });
+  assert.deepEqual(merged.rows.slice(0, previous.rows.length), previous.rows);
+  assert.strictEqual(merged.rows[0], previous.rows[0]);
+  assert.deepEqual(batch.rows.map(row => [row.fileIndex, row.name]), [[0, 'same.jsonl'], [1, 'Capture 4']]);
+  assert.deepEqual(merged.rows.slice(previous.rows.length).map(row => [row.fileIndex, row.name]),
+    [[2, 'same.jsonl'], [3, 'Capture 4']]);
+  assert.deepEqual(selectReportRows(merged, [0]), selectReportRows(previous, [0]));
+});
+
+test('an append shares the earlier file and group budgets without truncating a new capture', () => {
+  const input = createRunCollection({ previousCounts: { files: 30, runs: 19_999 } });
+  input.add({ name: 'too-many.jsonl', trace: codex(['turn.completed', 'turn.completed']) });
+  input.add({ name: 'fits.jsonl', trace: codex(['turn.completed']) });
+  assert.throws(() => input.add({ name: 'extra.jsonl', error: true }), /up to 32 capture files/);
+  const result = input.finish();
+
+  assert.deepEqual(result.counts, { files: 2, runs: 1, attention: 0, other: 1, unreadable: 1 });
+  assert.deepEqual(result.rows.map(row => [row.fileIndex, row.name, row.reason]),
+    [[0, 'too-many.jsonl', 'group-limit'], [1, 'fits.jsonl', undefined]]);
+  assert.throws(() => createRunCollection({ previousCounts: { files: 0, runs: NaN } }), /Invalid existing collection budget/);
+  assert.throws(() => appendRunReports(collectRuns(Array.from({ length: 31 }, () => ({ error: true }))), result),
+    /up to 32 capture files/);
 });
 
 test('same-name captures stay independent and observed failures precede incomplete runs', () => {
