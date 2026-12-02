@@ -10,7 +10,7 @@ import { Worker } from 'node:worker_threads';
 import { COLLECTION_SAMPLE_FILES, COLLECTION_SAMPLES, T3_SAMPLE } from '../public/collection-catalog.mjs';
 import { buildOfflineInbox } from '../scripts/build-offline-inbox.mjs';
 import { readTraceStream } from '../src/capture-reader.mjs';
-import { collectRuns } from '../src/collection.mjs';
+import { collectRuns, MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } from '../src/collection.mjs';
 import { readRunTimeline } from '../src/run-timeline.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -80,4 +80,14 @@ test('the shipped worker matches the source readers for every built-in sample an
       assert.deepEqual(await request({ type: 'inspect', demo, fileIndex, groupId }), { type: 'timeline', view });
     }
   }
+
+  const bytes = await readFile(new URL('fixtures/codex-baseline.jsonl', root));
+  const file = new Blob([bytes]);
+  // Only one file can be added, and the earlier batch used the whole group budget.
+  const previousCounts = { files: MAX_COLLECTION_FILES - 1, runs: MAX_COLLECTION_GROUPS };
+  assert.deepEqual(await request({ files: [file, file], previousCounts }), { type: 'failed' });
+  const response = await request({ files: [file], previousCounts });
+  assert.equal(response.type, 'loaded');
+  assert.deepEqual(response.report.counts, { files: 1, runs: 0, attention: 0, other: 0, unreadable: 1 });
+  assert.deepEqual(response.report.rows.map(row => [row.fileIndex, row.reason]), [[0, 'group-limit']]);
 });

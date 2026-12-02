@@ -33,11 +33,12 @@
       <label class="drop-zone" id="drop">
         <input id="files" type="file" multiple accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson">
         <span class="drop-icon" aria-hidden="true">+</span>
-        <span><strong data-text="choose">Choose or drop run files</strong><small data-text="limits">Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
+        <span><strong id="choose-files">Choose or drop run files</strong><small id="file-limit">Up to 32 local Codex, ACP, OTLP or T3 Code files in JSON or JSONL</small></span>
       </label>
       <div class="import-actions">
         <button class="button button-quiet" type="button" id="sample" data-text="sample">Try a sample collection</button>
         <button class="button button-quiet" type="button" id="t3-sample" data-text="sampleT3">Try a T3 Code snapshot</button>
+        <button class="button button-quiet" type="button" id="clear-inbox" data-text="clearInbox" hidden>Clear inbox</button>
         <button class="button button-quiet" type="button" id="cancel" data-text="cancel" hidden>Cancel import</button>
       </div>
     </section>
@@ -63,8 +64,13 @@
         <span id="selected-count" role="status"></span>
         <p id="export-description" data-text="reportDescription">Reports include filenames, group labels, and summaries. Expand an entry to select it for sharing.</p>
       </div>
+      <details id="inbox-sources" hidden>
+        <summary data-text="sourceLabels">Label imported files</summary>
+        <p data-text="sourcePrivacy">Labels help you find runs in this tab. Reports use the original filenames.</p>
+        <div id="source-items"></div>
+      </details>
       <div class="filters">
-        <label><span data-text="find">Find a run</span><input type="search" id="search" placeholder="Filename, group label or ID" data-placeholder="searchPrompt" autocomplete="off"></label>
+        <label><span data-text="find">Find a run</span><input type="search" id="search" placeholder="Filename, file label, group or ID" data-placeholder="searchPrompt" autocomplete="off"></label>
         <label><span data-text="show">Show</span>
           <select id="filter">
             <option value="all" data-text="all">All results</option>

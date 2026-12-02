@@ -1,4 +1,4 @@
-import { classifyRun, selectReportRows, MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } from '/src/collection.mjs';
+import { appendRunReports, classifyRun, selectReportRows, MAX_COLLECTION_FILES, MAX_COLLECTION_GROUPS } from '/src/collection.mjs';
 import { formatHandoff, snapshotFacts } from '/src/review.mjs';
 import { renderInboxReport } from '/src/inbox-report.mjs';
 import { collectionTranslator } from '/src/collection-language.mjs';
@@ -15,6 +15,8 @@ let detailWorker = null;
 let detailPage = null;
 let jumpToFailure = false;
 const selected = new Set();
+const expanded = new Set();
+const sourceLabels = new Map();
 let status = ['localReading', false];
 let timelineStatus = null;
 let timelineRow = null;
@@ -57,17 +59,46 @@ function reviewTotals() {
 function endImport() {
   worker?.terminate();
   worker = null;
-  element('cancel').hidden = true;
+  updateImportControls();
+}
+
+function updateImportControls() {
+  const local = sourceFiles !== null;
+  const remaining = MAX_COLLECTION_FILES - (sourceFiles?.length ?? 0);
+  element('choose-files').textContent = text(local ? 'chooseMore' : 'choose');
+  element('file-limit').textContent = local ? text('fileSlots', remaining) : text('limits');
+  element('files').disabled = !!worker || remaining === 0;
+  for (const id of ['sample', 't3-sample']) {
+    element(id).hidden = local;
+    element(id).disabled = !!worker;
+  }
+  element('cancel').hidden = !worker;
+  element('clear-inbox').hidden = !report;
+  element('clear-inbox').disabled = !!worker;
+}
+
+function resetView() {
+  selected.clear();
+  expanded.clear();
+  sourceLabels.clear();
+  element('search').value = '';
+  element('filter').value = 'all';
+  element('rows').replaceChildren();
+  element('range').textContent = '';
+  element('source-items').replaceChildren();
+  element('inbox-sources').open = false;
+  for (const id of ['timeline-title', 'timeline-group', 'timeline-status', 'timeline-steps']) element(id).replaceChildren();
+  page = 0;
 }
 
 function importFiles(inputs, demo = false) {
-  if (!demo && !inputs?.length) return;
-  if (!demo && inputs.length > MAX_COLLECTION_FILES) {
-    endImport();
-    setStatus('tooMany', true, MAX_COLLECTION_FILES);
+  if (worker || (demo ? sourceFiles !== null : !inputs?.length)) return;
+  const remaining = MAX_COLLECTION_FILES - (sourceFiles?.length ?? 0);
+  if (!demo && inputs.length > remaining) {
+    setStatus(sourceFiles === null ? 'tooMany' : 'tooManyToAdd', true, remaining);
     return;
   }
-  endImport();
+  const previous = sourceFiles === null ? null : report;
   const selectedFiles = demo ? null : Array.from(inputs);
   let current;
   const failed = () => {
@@ -78,7 +109,7 @@ function importFiles(inputs, demo = false) {
   try {
     current = createCollectionWorker();
     worker = current;
-    element('cancel').hidden = false;
+    updateImportControls();
     setStatus(demo ? 'loadingDemo' : 'loadingFiles');
     current.onerror = failed;
     current.onmessageerror = failed;
@@ -87,17 +118,24 @@ function importFiles(inputs, demo = false) {
       if (data.type === 'progress') {
         setStatus('readingFile', false, data.index + 1, data.total);
       } else if (data.type === 'loaded') {
+        let combined;
+        try {
+          combined = previous ? appendRunReports(previous, data.report) : data.report;
+        } catch {
+          failed();
+          return;
+        }
+        if (!previous) {
+          closeTimeline();
+          resetView();
+        }
+        sourceFiles = previous ? sourceFiles.concat(selectedFiles) : selectedFiles;
+        report = combined;
         endImport();
-        closeTimeline();
-        sourceFiles = selectedFiles;
-        report = data.report;
         displayedRows = report.rows.map((row, index) => ({ row, index, state: classifyRun(row.summary) }))
           .sort((a, b) => stateOrder.get(a.state) - stateOrder.get(b.state));
-        selected.clear();
-        element('search').value = '';
-        element('filter').value = 'all';
-        page = 0;
         element('results').hidden = false;
+        renderSources();
         renderOverview();
         renderRows();
         status = ['reviewed', false];
@@ -105,7 +143,7 @@ function importFiles(inputs, demo = false) {
         element('status').classList.remove('status-error');
       } else if (data.type === 'failed') failed();
     };
-    current.postMessage(demo ? { demo } : { files: selectedFiles });
+    current.postMessage(demo ? { demo } : { files: selectedFiles, previousCounts: previous?.counts });
   } catch {
     if (current) failed();
     else setStatus('readerError', true);
@@ -158,12 +196,22 @@ function renderTimeline(view) {
   jumpToFailure = false;
 }
 
+function sourceDescription(fileIndex) {
+  const number = text('sourceFile', fileIndex + 1);
+  const label = sourceLabels.get(fileIndex);
+  return label ? number + ' · ' + label : number;
+}
+
+function timelineGroup(row) {
+  return [translator.group(row.groupLabel), row.groupId, sourceDescription(row.fileIndex)].join(' · ');
+}
+
 function openTimeline(row) {
   stopTimeline();
   timelineRow = row;
   const dialog = element('timeline');
   element('timeline-title').textContent = row.name;
-  element('timeline-group').textContent = translator.group(row.groupLabel) + ' · ' + row.groupId;
+  element('timeline-group').textContent = timelineGroup(row);
   timelineStatus = 'readingSteps';
   element('timeline-status').textContent = text(timelineStatus);
   element('timeline-steps').replaceChildren();
@@ -279,14 +327,18 @@ function selectControl(index) {
   return label;
 }
 
-function rowView({ row, index, state }, open) {
+function rowView({ row, index, state }) {
   const item = node('details', null, 'run');
   item.dataset.index = index;
+  item.dataset.fileIndex = row.fileIndex;
   item.dataset.state = state;
-  item.open = open;
+  item.open = expanded.has(index);
   const heading = node('summary');
   const name = node('span', row.name, 'run-name');
-  name.append(node('small', translator.group(row.groupLabel)));
+  const description = node('span', null, 'run-meta');
+  description.append(node('small', translator.group(row.groupLabel)),
+    node('span', sourceDescription(row.fileIndex), 'run-source'));
+  name.append(description);
   const outcome = node('span', text(row.reason === 'group-limit' ? 'skipped' : states.get(state)), 'review-outcome');
   if (row.summary) outcome.title = translator.outcome(row.summary);
   heading.append(name, outcome);
@@ -328,7 +380,12 @@ function rowView({ row, index, state }, open) {
     body.append(selectControl(index));
     item.append(body);
   }
-  item.addEventListener('toggle', fill);
+  item.addEventListener('toggle', () => {
+    if (!item.isConnected) return;
+    if (item.open) expanded.add(index);
+    else expanded.delete(index);
+    fill();
+  });
   fill();
   return item;
 }
@@ -350,23 +407,64 @@ function renderOverview() {
   updateSelection();
 }
 
-function renderRows(keepOpen = false) {
+function renderSources(rebuild = false) {
+  const panel = element('inbox-sources');
+  panel.hidden = sourceFiles === null;
+  if (panel.hidden) return;
+  const items = element('source-items');
+  if (rebuild) items.replaceChildren();
+  if (items.childElementCount === report.counts.files) return;
+  const names = new Map(report.rows.map(row => [row.fileIndex, row.name]));
+  for (let fileIndex = items.childElementCount; fileIndex < report.counts.files; fileIndex++) {
+    const name = names.get(fileIndex);
+    const input = node('input');
+    input.type = 'text';
+    input.id = 'source-label-' + fileIndex;
+    input.maxLength = 80;
+    input.value = sourceLabels.get(fileIndex) ?? '';
+    input.placeholder = text('sourcePlaceholder');
+    input.setAttribute('aria-label', text('sourceLabelInput', fileIndex + 1));
+    input.addEventListener('change', () => {
+      const label = input.value.trim().slice(0, input.maxLength);
+      input.value = label;
+      if (label) sourceLabels.set(fileIndex, label);
+      else sourceLabels.delete(fileIndex);
+      renderRows();
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) input.blur();
+    });
+    const caption = node('span', null, 'inbox-source-name');
+    caption.append(node('span', text('sourceFile', fileIndex + 1), 'run-source'), node('span', name));
+    const row = node('label', null, 'inbox-source');
+    row.append(caption, input);
+    items.append(row);
+  }
+}
+
+function renderRows() {
   if (!report) return;
   const query = element('search').value.trim().toLowerCase();
   const filter = element('filter').value;
   const matches = [];
-  const open = new Set(keepOpen ? [...element('rows').querySelectorAll('details[open]')].map(row => Number(row.dataset.index)) : []);
+  // A native details toggle can be queued after another view action.
+  for (const item of element('rows').querySelectorAll('details.run')) {
+    const index = Number(item.dataset.index);
+    if (item.open) expanded.add(index);
+    else expanded.delete(index);
+  }
   for (const display of displayedRows) {
     const { row, state } = display;
     if (filter !== 'all' && filter !== state) continue;
-    if (query && ![row.name, row.groupLabel, translator.group(row.groupLabel), row.groupId]
+    if (query && ![row.name, row.groupLabel, translator.group(row.groupLabel), row.groupId,
+      sourceDescription(row.fileIndex)]
       .some(value => value != null && String(value).toLowerCase().includes(query))) continue;
     matches.push(display);
   }
   page = Math.max(0, Math.min(page, Math.ceil(matches.length / pageSize) - 1));
   const start = page * pageSize;
   const end = Math.min(matches.length, start + pageSize);
-  const items = matches.slice(start, end).map(display => rowView(display, open.has(display.index)));
+  const items = matches.slice(start, end).map(rowView);
   if (!items.length) items.push(node('p', text('noMatches'), 'empty-message'));
   element('rows').replaceChildren(...items);
   element('range').textContent = text('range', start + 1, end, matches.length);
@@ -392,8 +490,24 @@ for (const type of ['dragover', 'dragleave', 'drop']) {
 element('sample').addEventListener('click', () => importFiles(null, true));
 element('t3-sample').addEventListener('click', () => importFiles(null, 't3-snapshot'));
 element('cancel').addEventListener('click', () => {
+  if (!worker) return;
   endImport();
   setStatus(report ? 'cancelExisting' : 'cancelNew');
+});
+element('clear-inbox').addEventListener('click', () => {
+  if (!report || worker) return;
+  closeTimeline();
+  sourceFiles = null;
+  report = null;
+  displayedRows = [];
+  resetView();
+  element('results').hidden = true;
+  element('inbox-sources').hidden = true;
+  for (const key of ['files', 'runs', 'unreadable']) element('count-' + key).textContent = '0';
+  updateSelection();
+  updateImportControls();
+  setStatus('cleared');
+  element('files').focus();
 });
 element('search').addEventListener('input', () => { page = 0; renderRows(); });
 element('filter').addEventListener('change', () => { page = 0; renderRows(); });
@@ -417,14 +531,16 @@ function applyLanguage(value) {
   for (const item of document.querySelectorAll('[data-text]')) item.textContent = text(item.dataset.text);
   for (const item of document.querySelectorAll('[data-label]')) item.setAttribute('aria-label', text(item.dataset.label));
   for (const item of document.querySelectorAll('[data-placeholder]')) item.placeholder = text(item.dataset.placeholder);
+  updateImportControls();
   if (status[0] === 'reviewed') element('status').textContent = showReviewStatus();
   else setStatus(...status);
   if (report) {
+    renderSources(true);
     renderOverview();
-    renderRows(true);
+    renderRows();
   }
   if (timelineRow) {
-    element('timeline-group').textContent = translator.group(timelineRow.groupLabel) + ' · ' + timelineRow.groupId;
+    element('timeline-group').textContent = timelineGroup(timelineRow);
     if (detailPage) renderTimeline(detailPage);
     else if (timelineStatus) element('timeline-status').textContent = text(timelineStatus);
   }
