@@ -2,7 +2,7 @@ import { parseAcp } from './acp.mjs';
 import { isCodexEvent, parseCodex } from './codex.mjs';
 import { parseCodexHistory } from './codex-history.mjs';
 import { parseOtlp } from './otlp.mjs';
-import { isT3Snapshot, parseT3Snapshot } from './t3-snapshot.mjs';
+import { isT3Snapshot, isT3ThreadList, parseT3Snapshot, parseT3ThreadList } from './t3-snapshot.mjs';
 
 export const MAX_INPUT_BYTES = 10 * 1024 * 1024;
 export const DEFAULT_POLICY = Object.freeze({ maxIncreaseMs: 100, maxIncreasePercent: 25 });
@@ -36,10 +36,11 @@ export function normalizeTrace(text) {
   }
   if (value && typeof value === 'object' && Object.hasOwn(value, 'resourceSpans')) return parseOtlp(value);
   if (isT3Snapshot(value)) return parseT3Snapshot(value);
+  if (isT3ThreadList(value)) return parseT3ThreadList(value);
   if (value && typeof value === 'object' && Object.hasOwn(value, 'connection')) return parseAcp(source);
   if (isCodexEvent(value)) return parseCodex(source);
   if (value?.type === 'session_meta') return parseCodexHistory(source);
-  throw new Error('Unsupported run file. Use a Codex session or CLI log, ACP JSONL, an OTLP/HTTP JSON trace, or T3 thread show JSON.');
+  throw new Error('Unsupported run file. Use a Codex session or CLI log, ACP JSONL, an OTLP/HTTP JSON trace, or T3 thread show/list JSON.');
 }
 
 export function selectGroup(trace, id) {
@@ -110,11 +111,15 @@ function diff(a, b, policy, orderChanged) {
  * Pairs each group by parent, step kind, safe label, direction and occurrence.
  * The walk stays iterative so deeply nested captures do not grow the call stack.
  */
-export function compareTraces(baseline, candidate, options = {}) {
+export function assertComparableTraces(baseline, candidate) {
   if (baseline.format === 't3-snapshot' || candidate.format === 't3-snapshot') {
     throw new Error('T3 thread snapshots contain no recorded step history to compare.');
   }
   if (baseline.format !== candidate.format) throw new Error('Compare captures with the same format.');
+}
+
+export function compareTraces(baseline, candidate, options = {}) {
+  assertComparableTraces(baseline, candidate);
   if ([baseline, candidate].some(trace => trace.diagnostics.some(item => item.code === 'history_truncated'))) {
     throw new Error('A Codex session has a truncated final record. Use a complete file to compare.');
   }

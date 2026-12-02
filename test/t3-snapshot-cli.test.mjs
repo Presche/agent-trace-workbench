@@ -11,6 +11,7 @@ import { formatHandoff, snapshotFacts } from '../src/review.mjs';
 
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
 const fixture = fileURLToPath(new URL('../fixtures/t3-thread-snapshot.json', import.meta.url));
+const listFixture = fileURLToPath(new URL('../fixtures/t3-thread-list.json', import.meta.url));
 const legacy = fileURLToPath(new URL('../fixtures/history-candidate.jsonl', import.meta.url));
 const original = JSON.parse(await readFile(fixture, 'utf8'));
 const marker = 'PRIVATE_SNAPSHOT_RECORD';
@@ -118,4 +119,80 @@ test('step timeline and comparisons of snapshots return a specific input error',
     assert.match(result.stderr, /snapshot/i);
     assert.match(result.stderr, /step|timeline/i);
   }
+});
+
+test('project thread lists expose numbered groups and do not invent unavailable facts', async t => {
+  const list = JSON.parse(await readFile(listFixture, 'utf8'));
+  for (const [index, thread] of list.entries()) {
+    Object.assign(thread, {
+      threadId: marker + '-' + index,
+      projectId: marker + '-project',
+      providerInstanceId: marker + '-provider',
+      title: marker + '-title',
+      model: marker + '-model',
+      link: 'https://example.invalid/' + marker,
+    });
+    if (thread.latestRunId !== null) thread.latestRunId = marker + '-run';
+  }
+  const path = await stored(t, list);
+  const inspect = cmd('inspect', path, '--json');
+  assert.equal(inspect.status, 0, inspect.stderr);
+  const trace = JSON.parse(inspect.stdout);
+  assert.equal(trace.format, 't3-snapshot');
+  assert.deepEqual(trace.diagnostics, []);
+  const states = [['running', 7], ['waiting', 5], ['failed', 9], ['idle', 0]];
+  const evidence = (status, itemCount) => ({
+    status, itemCount, runCount: null, pendingRequestCount: null, hasError: null,
+  });
+  assert.deepEqual(trace.groups, states.map(([status, items], index) => ({
+    id: 'snapshot-' + (index + 1), label: 'T3 thread ' + (index + 1), steps: [],
+    snapshot: evidence(status, items),
+  })));
+
+  const ambiguous = cmd('review', path, '--json');
+  assert.equal(ambiguous.status, 2);
+  assert.equal(ambiguous.stdout, '');
+  assert.match(ambiguous.stderr, /multiple groups/i);
+
+  const review = cmd('review', path, '--group', 'snapshot-2', '--json');
+  assert.equal(review.status, 0, review.stderr);
+  const summary = JSON.parse(review.stdout);
+  assert.equal(summary.outcome, 'snapshotWaiting');
+  assert.deepEqual(summary.snapshot, evidence('waiting', 5));
+  assert.equal(summary.firstFailure, null);
+  assert.equal(summary.lastSuccess, null);
+  assert.deepEqual(summary.counts, { steps: 0, successful: 0, failed: 0, pending: 0 });
+  const human = cmd('review', path, '--group', 'snapshot-2');
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /Thread state at export: waiting/);
+  assert.match(human.stdout, /Runs in thread: Unknown/);
+  assert.match(human.stdout, /Pending requests: Unknown/);
+  assert.match(human.stdout, /Error reported: Unknown/);
+
+  const output = join(dirname(path), 'handoff.html');
+  const inbox = cmd('inbox', path, '--json', '--html', output);
+  assert.equal(inbox.status, 0, inbox.stderr);
+  const report = JSON.parse(inbox.stdout);
+  assert.deepEqual(report.counts, { files: 1, runs: 4, attention: 2, other: 2, unreadable: 0 });
+  assert.deepEqual(report.rows.map(row => [row.groupId, row.summary.outcome]), [
+    ['snapshot-3', 'snapshotError'], ['snapshot-2', 'snapshotWaiting'],
+    ['snapshot-1', 'snapshot'], ['snapshot-4', 'snapshot'],
+  ]);
+  const exported = await readFile(output, 'utf8');
+  assert.match(exported, /T3 thread 2/);
+  assert.match(exported, /Pending requests<\/dt><dd>Unknown<\/dd>/);
+  assert.doesNotMatch(exported, /https:\/\/example\.invalid|example-model/);
+  assert.ok(!exported.includes(marker) && !exported.includes(dirname(path)));
+
+  for (const args of [[], ['--group', 'snapshot-2']]) {
+    const timeline = cmd('timeline', path, '--json', ...args);
+    assert.equal(timeline.status, 2);
+    assert.equal(timeline.stdout, '');
+    assert.match(timeline.stderr, /snapshot/i);
+    assert.match(timeline.stderr, /step|timeline/i);
+  }
+  const comparison = cmd('compare', path, path, '--json');
+  assert.equal(comparison.status, 2);
+  assert.equal(comparison.stdout, '');
+  assert.match(comparison.stderr, /snapshots contain no recorded step history to compare/i);
 });
