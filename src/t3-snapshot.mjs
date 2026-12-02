@@ -1,4 +1,4 @@
-// t3 thread show --json, tag v0.1.14-nightly.20261201.5550:
+// t3 thread show/list --json, tag v0.1.14-nightly.20261201.5550:
 // apps/server/src/cli/thread.ts, packages/contracts/src/{orchestratorMcp,orchestrationV2}.ts.
 const statuses = new Set(['idle', 'preparing', 'queued', 'starting', 'running', 'waiting',
   'completed', 'interrupted', 'failed', 'cancelled', 'rolled_back']);
@@ -12,6 +12,28 @@ export function isT3Snapshot(value) {
   const { thread } = value;
   return identifier(thread.threadId) && identifier(thread.projectId) && identifier(thread.providerInstanceId) &&
     Object.hasOwn(thread, 'latestRunId') && Object.hasOwn(value, 'messages') && Object.hasOwn(value, 'error');
+}
+
+export function isT3ThreadList(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(thread =>
+    object(thread) && identifier(thread.threadId) && identifier(thread.projectId) &&
+    identifier(thread.providerInstanceId) && (thread.latestRunId === null || identifier(thread.latestRunId)) &&
+    typeof thread.title === 'string' && typeof thread.settled === 'boolean' && typeof thread.snoozed === 'boolean' &&
+    identifier(thread.createdAt) && identifier(thread.updatedAt) &&
+    statuses.has(thread.status) && count(thread.itemCount) !== null);
+}
+
+export function parseT3ThreadList(threads) {
+  const seen = new Set();
+  const groups = threads.map((thread, index) => {
+    if (seen.has(thread.threadId)) throw new Error('T3 thread list contains a duplicate thread. Export it again.');
+    seen.add(thread.threadId);
+    const number = index + 1;
+    return { id: 'snapshot-' + number, label: 'T3 thread ' + number, steps: [],
+      snapshot: { status: thread.status, itemCount: thread.itemCount,
+        runCount: null, pendingRequestCount: null, hasError: null } };
+  });
+  return { format: 't3-snapshot', groups, diagnostics: [] };
 }
 
 export function parseT3Snapshot(value) {

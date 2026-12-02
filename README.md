@@ -76,6 +76,14 @@ Set `--max-increase-ms` and `--max-increase-percent` to change the default laten
 
 ### T3 Code thread snapshot
 
+From a project with several T3 Code threads, export the project list once and drop it into the run inbox:
+
+```powershell
+t3 thread list --json | Out-File -Encoding utf8 t3-threads.json
+```
+
+Each row shows a thread's recorded state and item count. Thread numbers are the positions in the saved JSON array, starting at 1, even when the inbox sorts failures first. You can look up the matching title and ID in your original file. The project list leaves the run count, pending request count and error indicator unknown. Use a detailed snapshot when you need those fields.
+
 From the project containing your T3 thread, replace `THREAD_ID` with its ID. Capture the state you want to review:
 
 ```sh

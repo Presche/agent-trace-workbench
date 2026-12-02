@@ -67,6 +67,25 @@ test('unrelated JSON and MCP page results cannot be mistaken for a thread show s
     recentRuns: [], items: [], nextPosition: null, hasMore: false })), /Unsupported run file/);
 });
 
+test('project list accepts only a nonempty array with the T3 list fields and rejects duplicate threads', () => {
+  const { thread } = JSON.parse(fixture);
+  const threads = [thread, { ...thread, threadId: 'private-second', status: 'completed', itemCount: 8 }];
+  const trace = normalizeTrace(JSON.stringify(threads));
+  assert.equal(trace.format, 't3-snapshot');
+  assert.deepEqual(trace.groups.map(group => [group.id, group.label, group.snapshot]), [
+    ['snapshot-1', 'T3 thread 1', { status: 'waiting', itemCount: 4,
+      runCount: null, pendingRequestCount: null, hasError: null }],
+    ['snapshot-2', 'T3 thread 2', { status: 'completed', itemCount: 8,
+      runCount: null, pendingRequestCount: null, hasError: null }],
+  ]);
+  assert.doesNotMatch(JSON.stringify(trace), /private|Synthetic|example-|createdAt|updatedAt/);
+  for (const value of [[], [thread, {}], [thread, { ...thread, threadId: 'other', itemCount: -1 }],
+    { threads, nextCursor: null, total: 2 }]) {
+    assert.throws(() => normalizeTrace(JSON.stringify(value)), /Unsupported run file/);
+  }
+  assert.throws(() => normalizeTrace(JSON.stringify([thread, thread])), /duplicate thread/);
+});
+
 test('step comparison cannot silently report equal results for an empty snapshot timeline', () => {
   const snapshot = normalizeTrace(fixture);
   const other = normalizeTrace('{"type":"thread.started","thread_id":"example"}');

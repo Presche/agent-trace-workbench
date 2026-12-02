@@ -214,6 +214,8 @@ export function collectionTranslator(language) {
     const match = /^(Session|Thread|Trace|Capture) (\d+)$/.exec(label);
     if (match) return ({ Session: '会话', Thread: '线程', Trace: '跟踪记录', Capture: '记录' })[match[1]] + ' ' + match[2];
     if (label === 'T3 thread') return 'T3 线程';
+    const numberedThread = /^T3 thread (\d+)$/.exec(label);
+    if (numberedThread) return 'T3 线程 ' + numberedThread[1];
     if (label === 'Protocol') return '协议';
     if (label === 'Capture could not be reviewed') return '无法审阅记录';
     if (label === 'Collection group limit reached; review this file separately.') return '已达分组上限，请单独审阅此文件。';

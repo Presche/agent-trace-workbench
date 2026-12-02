@@ -294,6 +294,36 @@ async function checkBilingualTriage({ click, evaluate, waitForPage, selectFiles,
   assert.equal(await evaluate('document.querySelector("#export-selected").disabled'), true);
 }
 
+async function checkT3ProjectList({ click, evaluate, waitForPage, selectFiles, scratch }) {
+  const list = JSON.parse(await readFile(new URL('../fixtures/t3-thread-list.json', import.meta.url), 'utf8'));
+  const canary = 'private-t3-project-list';
+  for (const [index, thread] of list.entries()) {
+    thread.threadId = canary + '-thread-' + index;
+    thread.projectId = canary + '-project';
+    thread.title = canary + '-title';
+    thread.link = 'https://example.invalid/' + canary;
+  }
+  const path = join(scratch, 't3-project.json');
+  await writeFile(path, JSON.stringify(list));
+  await changeSelect(evaluate, '#language', 'zh-CN');
+  await selectFiles([path]);
+  await waitForPage('document.querySelector("#count-runs").textContent === "4"', 'four threads from one T3 project capture');
+  assert.equal(await evaluate('document.querySelector("#count-files").textContent'), '1');
+  const labels = await evaluate('[...document.querySelectorAll("#rows details > summary .run-name small")].map(node => node.textContent)');
+  assert.deepEqual(labels, ['T3 线程 3', 'T3 线程 2', 'T3 线程 1', 'T3 线程 4']);
+  await click('[data-filter=waiting]');
+  assert.equal(await evaluate('document.querySelectorAll("#rows details").length'), 1);
+  await click('#rows details > summary');
+  await waitForPage('!!document.querySelector(".snapshot-facts")', 'waiting thread details');
+  const facts = await evaluate('Object.fromEntries([...document.querySelectorAll(".snapshot-facts dt")].map(node => [node.textContent, node.nextElementSibling.textContent]))');
+  assert.equal(facts['待处理请求'], '未知');
+  assert.ok(Object.values(facts).includes('等待中'));
+  assert.ok(Object.values(facts).includes('5'));
+  assert.equal(await evaluate('document.querySelector("#rows .inspect-steps") === null'), true);
+  const display = await evaluate('document.body.innerText');
+  assert.ok(!display.includes(canary) && !display.includes('example.invalid') && !display.includes(scratch));
+}
+
 test('multi-file review filters, downloads handoffs and inspects the exact selected run', {
   skip: !process.env.PREVIEW_BROWSER, timeout: 90_000,
 }, async t => {
@@ -509,6 +539,10 @@ test('the standalone file reviews embedded samples and imported files without ne
   assert.ok(!report.includes(canary) && !report.includes(scratch));
   await checkBilingualTriage({
     click, evaluate, waitForPage, scratch, downloads,
+    selectFiles: files => call('DOM.setFileInputFiles', { nodeId, files }),
+  });
+  await checkT3ProjectList({
+    click, evaluate, waitForPage, scratch,
     selectFiles: files => call('DOM.setFileInputFiles', { nodeId, files }),
   });
   assert.deepEqual(monitor.errors, []);

@@ -17,11 +17,17 @@
 | --- | --- | --- |
 | Codex 的已有会话 | 在 Windows 文件资源管理器地址栏输入 `%USERPROFILE%\.codex\sessions`，在日期目录下找 `rollout-*.jsonl` | 已记录的轮次、命令结果、首个失败和最后一次成功 |
 | Codex CLI 的结构化日志 | 用 `codex exec --json` 生成的 JSONL | 已记录的步骤、源记录行号和退出码 |
-| T3 Code | 从有该线程的项目运行下面的命令，得到 `t3-thread.json` | 导出时的线程状态、待处理请求数和错误标记 |
+| T3 Code | 在项目中导出线程列表或单条线程，见下方命令 | 项目列表显示各线程导出时的状态和条目数，单条快照还能查看待处理请求数 |
 | ACP 客户端或适配器 | 按 [ACP 示例格式](README.md#acp-jsonl) 导出的双向 JSONL 记录 | 请求结果、工具状态、断线与恢复事件 |
 | OpenTelemetry | OTLP/HTTP JSON 导出，包含 `resourceSpans` | 跟踪树、已记录的失败和耗时 |
 
-用 T3 Code 导出时，先在该项目下运行 `t3 thread list`，再把命令里的 `THREAD_ID` 换成目标线程的 ID。下面的命令也适用于 Windows PowerShell 5.1。
+想一次导入项目里的多个线程，在项目目录运行以下命令，再将文件拖入收件箱。
+
+```powershell
+t3 thread list --json | Out-File -Encoding utf8 t3-threads.json
+```
+
+「T3 线程 2」对应原始 JSON 文件里的第 2 条，页面排序后编号仍然不变。在线程列表中，运行次数、待处理请求数和错误标记没有提供，显示为未知。要看这些字段，先在项目目录运行 `t3 thread list` 查 ID，把下方命令的 `THREAD_ID` 换成目标线程。
 
 ```powershell
 t3 thread show THREAD_ID --messages 0 --json | Out-File -Encoding utf8 t3-thread.json

@@ -4,10 +4,10 @@ import { parseArgs } from 'node:util';
 import { readHistoryAnchorStream, readTraceStream } from './capture-reader.mjs';
 import { createRunCollection, MAX_COLLECTION_FILES } from './collection.mjs';
 import { renderInboxReport } from './inbox-report.mjs';
-import { compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
+import { assertComparableTraces, compareTraces, DEFAULT_POLICY, selectGroup } from './workbench.mjs';
 import { locateWorktrees } from './git-location.mjs';
 import { formatHandoff, snapshotFacts, summarizeRun } from './review.mjs';
-import { readRunTimeline } from './run-timeline.mjs';
+import { assertTimelineAvailable, readRunTimeline } from './run-timeline.mjs';
 import { startServer } from './server.mjs';
 
 const usage = `Agent Trace Workbench (requires Node.js 22+)
@@ -229,6 +229,7 @@ async function main([command, ...args]) {
   if (command === 'timeline' && positionals.length === 1) {
     const page = timelinePage(values.page);
     const trace = await readCapture(positionals[0]);
+    assertTimelineAvailable(trace);
     if (!trace.groups.length) throw new Error('No readable run group in this capture.');
     const selected = comparisonGroup(trace, values.group);
     const group = selected.groups[0];
@@ -284,6 +285,7 @@ async function main([command, ...args]) {
 
   if (command === 'compare' && positionals.length === 2) {
     const [baseline, candidate] = await Promise.all(positionals.map(path => readCapture(path)));
+    assertComparableTraces(baseline, candidate);
     const report = compareTraces(comparisonGroup(baseline, values['baseline-group']),
       comparisonGroup(candidate, values['candidate-group']), {
         maxIncreaseMs: numberOption(values['max-increase-ms'], 'Millisecond limit', DEFAULT_POLICY.maxIncreaseMs),
